@@ -20,7 +20,8 @@ test('holds a paper still being parsed in 处理队列 without touching the othe
     await window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: /文库$/u }).click()
     const label = window.locator('.paper-archive-shelves > div > span')
     // The library opens on the newest paper, which here is the one still parsing.
-    await expect(window.locator('.paper-archive-shelves small')).toHaveText('COLUMN 02 / 02')
+    // Windows CI renders the initial archive frame in software before applying loaded categories.
+    await expect(window.locator('.paper-archive-shelves small')).toHaveText('COLUMN 02 / 02', { timeout: 20_000 })
     await expect(label).toHaveText('处理队列')
     await expect(window.getByRole('heading', { name: 'Paper Still Parsing' })).toBeVisible()
     if (process.env.COPILOTIX_E2E_UI_SCREENSHOTS) await window.screenshot({ path: join(process.env.COPILOTIX_E2E_UI_SCREENSHOTS, 'library-processing-queue.png') })
@@ -51,9 +52,10 @@ test('turns and zooms the 3D paper network, labels nodes with translated titles 
     const window = await app.firstWindow()
     await window.emulateMedia({ reducedMotion: 'reduce' })
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900))
+    await expect.poll(() => window.evaluate(async () => (await window.copilotix.libraryCategories({})).categories.map((category) => category.size)), { timeout: 20_000 }).toEqual([6, 6, 6])
     await window.locator('[data-edge-dock="top"]').hover()
     await window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: /文库$/u }).click()
-    await expect(window.locator('.paper-archive-brand p')).toContainText('3 个分类')
+    await expect(window.locator('.paper-archive-brand p')).toContainText('3 个分类', { timeout: 20_000 })
     await window.getByRole('button', { name: /管理文库/u }).click()
 
     const network = window.getByRole('dialog', { name: '论文网络' })
