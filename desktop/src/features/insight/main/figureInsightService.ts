@@ -1,5 +1,5 @@
 import type { ProviderKey } from '@platform/models/contract/models'
-import type { ModelGateway } from '@features/chat/main'
+import type { ModelGateway } from '@platform/models/main/modelGateway'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
@@ -9,7 +9,7 @@ import { FIGURE_INSIGHT_MAX_REQUEST_BYTES, figureInsightContentSchema, figureIns
 import { buildFigureInsightMessages } from '../core/figureInsightPrompt'
 import { resolvePaperChatProvider, type PaperChatProvider } from '@features/chat/contract/paperChatSchemas'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
-import { abortable } from '@features/chat/main'
+import { abortable } from '@platform/models/main/cloudProvider'
 import type { ProviderTokenUsage } from '@features/settings/main'
 
 export interface FigureInsightDependencies {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { documentAnnotationViewSchema, mutateReaderAnnotationsRequestSchema, readerAnnotationSnapshotSchema } from './readerSchemas'
 import { coreIdSchema } from '@platform/rpc/contract/protocol'
-import { markdownEditRequestSchema, markdownEditResultSchema } from './markdownEdits'
+import { markdownEditRequestSchema, markdownEditResultSchema } from '@features/document/contract/markdownEdits'
 import { readerNoteDeleteSchema, readerNoteUpsertSchema, readerNotesRequestSchema, readerNotesSchema } from './readerNotes'
 
 export const coreAnnotationsSnapshotPayloadSchema = z.object({ documentId: coreIdSchema, view: documentAnnotationViewSchema }).strict()

@@ -3,7 +3,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReaderBlock } from '@features/reader/core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 import ReaderWorkbench, { MIN_GROUP_HEIGHT, MIN_GROUP_WIDTH, dropVerdict, dropZoneAt, minNodeExtent } from '../../../src/features/reader/renderer/components/ReaderWorkbench'
 import { useReaderViews, type ReaderChatOptions, type ReaderViewsInput } from '../../../src/features/reader/renderer/components/ReaderViews'
 import { defaultReaderLayout, normalizeLayout, splitView, type ReaderLayout } from '../../../src/features/reader/renderer/readerLayout'

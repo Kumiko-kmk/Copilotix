@@ -4,9 +4,9 @@ import {
   buildReaderDocumentBlocks,
   buildTranslatedReaderBlocks,
   mergeReaderBlocks
-} from '@features/reader/core/readerDocument'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
-import type { TranslatedMarkdownBlock } from '@features/translation/contract/translationTypes'
+} from '@features/document/core'
+import type { BlockMapping } from '@features/document/contract/blocks'
+import type { TranslatedMarkdownBlock } from '@features/document/contract/translation'
 
 describe('reader document model', () => {
   it('preserves rich original and translated tables without changing annotation identities or source indexes', () => {

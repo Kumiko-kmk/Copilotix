@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { ReaderBlock } from '../../../src/features/reader/core/readerDocument'
-import type { BlockMapping } from '../../../src/features/parsing/contract/blocks'
+import type { ReaderBlock } from '@features/document/core'
+import type { BlockMapping } from '@features/document/contract/blocks'
 import {
   buildReaderFigureGeometries,
   buildReaderFigureGroups,
   projectReaderFigureGroups
-} from '../../../src/features/reader/core/readerFigureGroups'
+} from '@features/document/core'
 import { figureMosaic } from '../../../src/features/reader/renderer/readerFigureMosaic'
 import { applyFigureDisplay } from '../../../src/features/reader/renderer/readerFigureDisplay'
 import { FigureDisplayStore } from '../../../src/features/reader/main/figureDisplayStore'

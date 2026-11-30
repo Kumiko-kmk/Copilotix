@@ -1,6 +1,6 @@
 import React from 'react'
 import type { FigureDisplayChoice } from '../contract/figureDisplay'
-import type { ReaderFigureGroup } from '../core/readerFigureGroups'
+import type { ReaderFigureGroup } from '@features/document/core'
 
 type Choices = Readonly<Record<string, FigureDisplayChoice>>
 const EMPTY: Choices = Object.freeze({})

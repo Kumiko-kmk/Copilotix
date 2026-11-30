@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { categoryTerms, classifyLibrary, type CategorySource } from '../../../src/features/library/utility/libraryCategories'
+import { analyzeLibrary, categoryTerms, classifyLibrary, type CategorySource } from '../../../src/features/library/utility/libraryCategories'
 import { LibraryCategoryService } from '../../../src/features/library/utility/libraryCategoryService'
 import { loadLibraryCategories } from '../../../src/features/library/renderer/archive/libraryCategoriesClient'
 import { libraryCategoriesPageSchema, LIBRARY_CATEGORY_PAGE_SIZE, type LibraryCategoriesPage } from '../../../src/features/library/contract/libraryCategories'
@@ -51,6 +51,22 @@ describe('library categories', () => {
     expect(categories.at(-1)).toMatchObject({ id: 'pending', name: '待分类', named: 'pending', paperIds: [id(7)] })
   })
 
+  it('keeps processing papers out of the grouping and in their own 处理队列 before 待分类', () => {
+    const settled = [...[1, 2, 3, 4].map((n) => source(n, 'operators')), ...[5, 6, 7, 8].map((n) => source(n, 'attention'))]
+    const unread = { id: id(9), createdAt: '2026-10-09T00:00:00.000Z', terms: null, area: null }
+    // A queued paper whose text is already readable must still not pull on the other papers' groups.
+    const queued = [{ ...source(10, 'diffusion'), processing: true }, { ...source(11, 'operators'), processing: true }, { id: id(12), createdAt: '2026-10-12T00:00:00.000Z', terms: null, area: null, processing: true }]
+    const without = classifyLibrary([...settled, unread])
+    const withQueue = classifyLibrary([...settled, unread, ...queued])
+    expect(withQueue.filter((category) => category.named === 'terms')).toEqual(without.filter((category) => category.named === 'terms'))
+    expect(withQueue.at(-2)).toMatchObject({ id: 'processing', name: '处理队列', named: 'processing', paperIds: [id(12), id(11), id(10)] })
+    expect(withQueue.at(-1)).toMatchObject({ id: 'pending', paperIds: [id(9)] })
+  })
+
+  it('shows only 处理队列 while the first papers of a library are still processing', () => {
+    expect(classifyLibrary([{ ...source(1, 'operators'), processing: true }])).toEqual([{ id: 'processing', name: '处理队列', named: 'processing', paperIds: [id(1)] }])
+  })
+
   it('keeps a tiny library in one 全部论文 category, newest first like the interim view', () => {
     const categories = classifyLibrary([source(1, 'operators', '', '神经算子'), source(2, 'attention')])
     expect(categories).toHaveLength(1)
@@ -58,10 +74,10 @@ describe('library categories', () => {
   })
 
   it('pages one revision and re-reads only papers whose text changed', async () => {
-    const summaries = Array.from({ length: 450 }, (_, index) => ({ id: id(index + 1), createdAt: '2026-10-01T00:00:00.000Z' }))
+    const summaries = Array.from({ length: 450 }, (_, index) => ({ id: id(index + 1), createdAt: '2026-10-01T00:00:00.000Z', workflow: { status: 'completed' } }))
     const revisions = new Map(summaries.map((summary) => [summary.id, 'r1']))
     const store = {
-      categoryMeta: vi.fn(async (documentId: string) => ({ revision: revisions.get(documentId)!, readable: true, area: null })),
+      categoryMeta: vi.fn(async (documentId: string) => ({ revision: revisions.get(documentId)!, readable: true, translated: true, area: null })),
       categoryText: vi.fn(async (documentId: string) => TOPICS[(['operators', 'attention', 'diffusion'] as const)[Number(documentId.slice(-3)) % 3]!] + documentId)
     }
     const repository = { listDocumentSummaries: () => summaries as never }
@@ -79,6 +95,73 @@ describe('library categories', () => {
     const changed = await service.page(0, signal)
     expect(store.categoryText).toHaveBeenCalledTimes(451)
     expect(changed.revision).not.toBe(first.revision)
+  })
+
+  it('holds a new paper in 处理队列 through parsing and translation, then classifies it once', async () => {
+    const summaries = [
+      ...Array.from({ length: 8 }, (_, index) => ({ id: id(index + 1), createdAt: '2026-10-01T00:00:00.000Z', workflow: { status: 'completed' } })),
+      { id: id(9), createdAt: '2026-10-02T00:00:00.000Z', workflow: { status: 'parsing' } }
+    ]
+    const meta = new Map(summaries.map((summary) => [summary.id, { revision: 'r1', readable: true, translated: true, area: null }]))
+    meta.set(id(9), { revision: 'none', readable: false, translated: false, area: null })
+    const store = {
+      categoryMeta: vi.fn(async (documentId: string) => meta.get(documentId)!),
+      categoryText: vi.fn(async (documentId: string) => (Number(documentId.slice(-3)) % 2 ? TOPICS.operators : TOPICS.attention) + documentId)
+    }
+    const service = new LibraryCategoryService(() => store, () => ({ listDocumentSummaries: () => summaries as never }))
+    const signal = new AbortController().signal
+    const queuedPage = await service.page(0, signal)
+    expect(queuedPage.categories.at(-1)).toMatchObject({ id: 'processing', name: '处理队列', size: 1 })
+    expect(store.categoryText).not.toHaveBeenCalledWith(id(9), expect.anything())
+
+    // Parsed, now translating: the original text exists, but the groups and revision do not move.
+    summaries[8]!.workflow.status = 'translating'
+    meta.set(id(9), { revision: 'parsed', readable: true, translated: false, area: null })
+    const translating = await service.page(0, signal)
+    expect(translating.revision).toBe(queuedPage.revision)
+    expect(store.categoryText).not.toHaveBeenCalledWith(id(9), expect.anything())
+
+    summaries[8]!.workflow.status = 'completed'
+    meta.set(id(9), { revision: 'translated', readable: true, translated: true, area: null })
+    const done = await service.page(0, signal)
+    expect(done.revision).not.toBe(queuedPage.revision)
+    expect(done.categories.some((category) => category.id === 'processing')).toBe(false)
+    expect(store.categoryText).toHaveBeenCalledWith(id(9), signal)
+    const category = done.items.find((item) => item.documentId === id(9))!.category
+    expect(done.categories[category]!.named).toBe('terms')
+
+    // Retranslating one paragraph keeps a finished paper where it is.
+    summaries[0]!.workflow.status = 'translating'
+    const retranslating = await service.page(0, signal)
+    expect(retranslating.revision).toBe(done.revision)
+    expect(retranslating.categories.some((item) => item.id === 'processing')).toBe(false)
+  })
+
+  it('rates papers on the same topic as more related than papers on different topics', () => {
+    const sources = [...[1, 2, 3, 4].map((n) => source(n, 'operators')), ...[5, 6, 7, 8].map((n) => source(n, 'attention'))].map((item, index) => ({ ...item, terms: categoryTerms(`${[...item.terms!.keys()].join(' ')} 共享词汇 跨领域 ${index % 2 ? '通用表述' : '常见说法'}`) }))
+    const { related } = analyzeLibrary(sources)
+    const ties = related.get(id(1))!
+    expect(ties.slice(0, 3).map(([other]) => other).sort()).toEqual([id(2), id(3), id(4)])
+    expect(ties.every(([, weight]) => weight > 0 && weight <= 1 + 1e-9)).toBe(true)
+    expect(ties.map(([, weight]) => weight)).toEqual(ties.map(([, weight]) => weight).sort((a, b) => b - a))
+  })
+
+  it('caps each paper at 32 ties and sends them through pages by whole-list position', async () => {
+    const summaries = Array.from({ length: 80 }, (_, index) => ({ id: id(index + 1), createdAt: '2026-10-01T00:00:00.000Z', workflow: { status: 'completed' } }))
+    const store = {
+      categoryMeta: vi.fn(async () => ({ revision: 'r1', readable: true, translated: true, area: null })),
+      // Forty papers per topic: each has more related papers than the cap.
+      categoryText: vi.fn(async (documentId: string) => `${Number(documentId.slice(-3)) % 2 ? TOPICS.operators : TOPICS.attention} ${documentId.slice(-3)}专有`)
+    }
+    const service = new LibraryCategoryService(() => store, () => ({ listDocumentSummaries: () => summaries as never }))
+    const signal = new AbortController().signal
+    const page = await service.page(0, signal)
+    expect(libraryCategoriesPageSchema.parse(page)).toEqual(page)
+    expect(Math.max(...page.items.map((item) => item.links?.length ?? 0))).toBe(32)
+    const loaded = await loadLibraryCategories((request) => service.page(request.after ?? 0, signal))
+    expect(loaded.links.length).toBeGreaterThan(0)
+    expect(new Set(loaded.links.map((link) => `${link.a}|${link.b}`)).size).toBe(loaded.links.length)
+    expect(loaded.links.every((link) => link.a < link.b && link.weight > 0 && link.weight <= 1)).toBe(true)
   })
 
   it('assembles all pages on the renderer and restarts when the revision changes midway', async () => {

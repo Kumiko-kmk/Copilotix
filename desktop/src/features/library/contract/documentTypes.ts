@@ -1,7 +1,7 @@
 import type { DocumentBase, DocumentModelDescriptor } from '@features/document/contract/documentModel'
-import type { ResolvedMarkdownEdits } from '@features/reader/contract/markdownEdits'
-import { type TranslationProviderId, type TranslatedMarkdownBlock } from '@features/translation/contract/translationTypes'
-import { type BlockMapping } from '@features/parsing/contract/blocks'
+import type { ResolvedMarkdownEdits } from '@features/document/contract/markdownEdits'
+import { type TranslationProviderId, type TranslatedMarkdownBlock } from '@features/document/contract/translation'
+import { type BlockMapping } from '@features/document/contract/blocks'
 
 /** Library tasks (documents) and the document payload the reader opens. */
 

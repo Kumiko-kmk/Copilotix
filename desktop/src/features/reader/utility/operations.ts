@@ -1,6 +1,6 @@
 import type { CoreUtilityOperationHandler } from '@platform/rpc/utility/coreUtilityRuntime'
 import type { V2TaskRepositoryCompat } from '@features/library/utility'
-import { markdownEditRequestSchema } from '../contract/markdownEdits'
+import { markdownEditRequestSchema } from '@features/document/contract/markdownEdits'
 import { readerNoteDeleteSchema, readerNoteUpsertSchema, readerNotesRequestSchema } from '../contract/readerNotes'
 import type { ReaderOperations } from '../contract/rpc'
 import { MarkdownEditStore } from './markdownEditStore'

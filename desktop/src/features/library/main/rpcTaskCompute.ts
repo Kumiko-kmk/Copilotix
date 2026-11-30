@@ -14,7 +14,7 @@ import type {
   TranslationPlanMutationResult,
   TranslationPlanOpenResult
 } from '@features/translation/contract/translationPlanProtocol'
-import type { TranslationProviderId } from '@features/translation/contract/translationTypes'
+import type { TranslationProviderId } from '@features/document/contract/translation'
 
 /**
  * Compute operations share one FIFO lane in the Utility, and a long paper can

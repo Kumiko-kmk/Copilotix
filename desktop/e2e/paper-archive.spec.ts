@@ -3,6 +3,130 @@ import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { createE2EWorkspace, launchElectron, seedReaderTask, mockSavedArchiveCatalog } from './helpers'
 
+test('holds a paper still being parsed in 处理队列 without touching the other columns', async () => {
+  test.setTimeout(120_000)
+  const workspace = await createE2EWorkspace()
+  let app: Awaited<ReturnType<typeof launchElectron>> | null = null
+  try {
+    for (let index = 0; index < 4; index++) {
+      await seedReaderTask(workspace, { taskId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, createdAt: '2026-10-07T12:00:00Z', englishTitle: `Archive Paper ${index}`, savedCoverFigure: true })
+    }
+    await seedReaderTask(workspace, { taskId: '00000000-0000-4000-8000-000000000099', createdAt: '2026-10-08T12:00:00Z', englishTitle: 'Paper Still Parsing', heldParsing: true })
+    app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
+    const window = await app.firstWindow()
+    await window.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(() => window.evaluate(async () => (await window.copilotix.libraryCategories({})).categories.map((category) => `${category.name}:${category.size}`))).toEqual(['全部论文:4', '处理队列:1'])
+    await window.locator('[data-edge-dock="top"]').hover()
+    await window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: /文库$/u }).click()
+    const label = window.locator('.paper-archive-shelves > div > span')
+    // The library opens on the newest paper, which here is the one still parsing.
+    // Windows CI renders the initial archive frame in software before applying loaded categories.
+    await expect(window.locator('.paper-archive-shelves small')).toHaveText('COLUMN 02 / 02', { timeout: 20_000 })
+    await expect(label).toHaveText('处理队列')
+    await expect(window.getByRole('heading', { name: 'Paper Still Parsing' })).toBeVisible()
+    if (process.env.COPILOTIX_E2E_UI_SCREENSHOTS) await window.screenshot({ path: join(process.env.COPILOTIX_E2E_UI_SCREENSHOTS, 'library-processing-queue.png') })
+    await window.getByRole('button', { name: '上一列' }).click()
+    await expect(label).toHaveText('全部论文')
+  } finally {
+    await app?.close()
+    await workspace.cleanup()
+  }
+})
+
+test('turns and zooms the 3D paper network, labels nodes with translated titles and opens a paper', async () => {
+  test.setTimeout(120_000)
+  const workspace = await createE2EWorkspace()
+  let app: Awaited<ReturnType<typeof launchElectron>> | null = null
+  const topics = ['神经算子 偏微分方程 傅里叶 边界条件 网格 泛化 流体 物理信息 求解 算子学习', '注意力 机制 序列 编码器 解码器 自注意力 位置编码 词元 语言 翻译', '扩散 去噪 采样 生成模型 噪声 图像 似然 变分 马尔可夫链 先验']
+  try {
+    for (let index = 0; index < 18; index++) {
+      const topic = topics[index % 3]!
+      await seedReaderTask(workspace, {
+        taskId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+        createdAt: '2026-10-07T12:00:00Z', englishTitle: `Network Paper ${index}`, savedCoverFigure: true,
+        sourceMarkdown: `# Network Paper ${index}\n\n# Abstract\n\n${topic} ${topic} source ${index}\n\n# Conclusion\n\n${topic} final ${index}`,
+        translatedMarkdown: `# 网络论文译名 ${index} ${topic.split(' ')[0]}\n\n# 摘要\n\n${topic} ${topic} 专有术语${index}\n\n# 结论\n\n${topic} 结语${index}`
+      })
+    }
+    app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
+    const window = await app.firstWindow()
+    await window.emulateMedia({ reducedMotion: 'reduce' })
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900))
+    await expect.poll(() => window.evaluate(async () => (await window.copilotix.libraryCategories({})).categories.map((category) => category.size)), { timeout: 20_000 }).toEqual([6, 6, 6])
+    await window.locator('[data-edge-dock="top"]').hover()
+    await window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: /文库$/u }).click()
+    await expect(window.locator('.paper-archive-brand p')).toContainText('3 个分类', { timeout: 20_000 })
+    await window.getByRole('button', { name: /管理文库/u }).click()
+
+    const network = window.getByRole('dialog', { name: '论文网络' })
+    await expect(network.locator('canvas')).toBeVisible()
+    await expect(network.locator('.archive-network-head')).toContainText('18 篇')
+    await expect(network.getByText('个分类')).toHaveCount(0)
+    const labels = network.locator('.archive-network-label')
+    await expect(labels).toHaveCount(18)
+    const shownCount = () => labels.evaluateAll((items) => items.filter((item) => (item as HTMLElement).style.visibility === 'visible').length)
+    // Only part of the facing side is named: the web stays readable.
+    await expect.poll(shownCount).toBeGreaterThan(0)
+    expect(await shownCount()).toBeLessThan(18)
+    const shownText = () => labels.evaluateAll((items) => items.filter((item) => (item as HTMLElement).style.visibility === 'visible').map((item) => item.textContent ?? ''))
+    expect((await shownText()).every((text) => text.startsWith('网络论文译名'))).toBe(true)
+    if (process.env.COPILOTIX_E2E_UI_SCREENSHOTS) {
+      await expect(window.locator('.paper-archive-brand')).toHaveCSS('opacity', '0')
+      await window.screenshot({ path: join(process.env.COPILOTIX_E2E_UI_SCREENSHOTS, 'library-network-1440x900.png') })
+    }
+
+    // A group button lights that group and names all six of its papers; pressing again restores the web.
+    const groups = network.getByRole('group', { name: '按分组高亮' }).getByRole('button')
+    await expect(groups).toHaveCount(3)
+    await groups.first().click()
+    await expect(groups.first()).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(shownCount).toBe(6)
+    if (process.env.COPILOTIX_E2E_UI_SCREENSHOTS) await window.screenshot({ path: join(process.env.COPILOTIX_E2E_UI_SCREENSHOTS, 'library-network-group.png') })
+    await groups.first().click()
+    await expect.poll(shownCount).toBeLessThan(18)
+
+    const positions = () => labels.evaluateAll((items) => items.map((item) => (item as HTMLElement).style.transform))
+    const box = (await network.locator('canvas').boundingBox())!
+    const before = await positions()
+    await window.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.9)
+    await window.mouse.down()
+    await window.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.75, { steps: 6 })
+    await window.mouse.up()
+    await expect.poll(positions).not.toEqual(before)
+
+    // Zooming in spreads the papers apart on screen.
+    const spread = async (): Promise<number> => {
+      const shown = await labels.evaluateAll((items) => items.filter((item) => (item as HTMLElement).style.visibility === 'visible').map((item) => (item as HTMLElement).getBoundingClientRect().left))
+      return Math.max(...shown) - Math.min(...shown)
+    }
+    const beforeZoom = await positions()
+    await window.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await window.mouse.wheel(0, -400)
+    await expect.poll(positions).not.toEqual(beforeZoom)
+    expect(await spread()).toBeGreaterThan(0)
+    await window.mouse.wheel(0, 400)
+    await expect.poll(async () => (await positions()).join()).not.toEqual('')
+
+    // The keyboard turns it too, and a click lands on the paper in the archive.
+    const beforeKey = await positions()
+    await window.locator('.archive-network-stage').focus()
+    await window.keyboard.press('ArrowRight')
+    await expect.poll(positions).not.toEqual(beforeKey)
+    await expect.poll(() => labels.evaluateAll((items) => items.filter((item) => (item as HTMLElement).style.visibility === 'visible').length)).toBeGreaterThan(0)
+    const target = labels.filter({ visible: true }).first()
+    const paperId = (await target.getAttribute('data-paper-id'))!
+    const title = (await target.textContent())!
+    const targetBox = (await target.boundingBox())!
+    await window.mouse.click(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2)
+    await expect(network).toHaveCount(0)
+    await expect(window.locator('.paper-archive-title')).toContainText(`Network Paper ${Number(paperId.slice(-12)) - 1}`)
+    expect(title).toMatch(/^网络论文译名/u)
+  } finally {
+    await app?.close()
+    await workspace.cleanup()
+  }
+})
+
 for (const disableWebGL of [false, true]) {
   test(`paper archive search, navigation and reader return${disableWebGL ? ' without WebGL' : ''}`, async ({}, testInfo) => {
     // This case seeds 37 papers and drives the 3D archive. Hosted Windows has no GPU: the archive is

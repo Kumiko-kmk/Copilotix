@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { sharedModelRuntime, configureModelConnections, keyConnection } from '@platform/models/main/modelRuntime'
+import { sharedModelRuntime, configureModelConnections, keyConnection } from '@platform/models/runtime/modelRuntime'
 import { createConnection, type KeyProvider, type ProviderKey } from '@platform/models/contract/models'
 import type {
   AppSettings,

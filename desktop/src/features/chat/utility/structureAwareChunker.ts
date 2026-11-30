@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
+import type { BlockMapping } from '@features/document/contract/blocks'
 import type { RagChunk, RagChunkContentType, RagMappingConfidence } from '../contract/ragChunk'
 import { buildReaderBase, parseMarkdownAst, stringifyMarkdownAst, type AlignedMarkdownBlock } from '@features/document/core'
 

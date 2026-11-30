@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { acquirePdfDocument } from '../../../src/platform/pdf/renderer/pdfDocumentCache'
 import ReaderFigureSnapshot, { FIGURE_CACHE_BYTES, figureRegionCacheStats } from '../../../src/features/reader/renderer/components/ReaderFigureSnapshot'
-import type { ReaderFigureGroup } from '../../../src/features/reader/core/readerFigureGroups'
+import type { ReaderFigureGroup } from '@features/document/core'
 import { ensureFigureArtifacts, forgetConfirmedCrops } from '../../../src/features/reader/renderer/useFigureArtifacts'
 
 vi.mock('../../../src/platform/pdf/renderer/pdfDocumentCache', () => ({ acquirePdfDocument: vi.fn() }))

@@ -1,10 +1,10 @@
 import { postCompletion, completionUsage, CompletionHttpError as TranslationHttpError } from '@platform/models/main/completionTransport'
 export { TranslationHttpError }
-import { sharedModelRuntime } from '@platform/models/main/modelRuntime'
+import { sharedModelRuntime } from '@platform/models/runtime/modelRuntime'
 import type { ModelConnection, ModelUsage, ProviderKey } from '@platform/models/contract/models'
 import type { AppSettings, CredentialName } from '@features/settings/contract/settingsTypes'
 import type { HealthResult } from '@features/library/contract/documentTypes'
-import type { TranslationProviderId } from '../contract/translationTypes'
+import type { TranslationProviderId } from '@features/document/contract/translation'
 import {
   flattenSegments,
   parseTableTranslationResponse,

@@ -1,7 +1,7 @@
 import React from 'react'
 import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
 import { hasSavedFigureCrop, renderDocumentRegion } from './components/ReaderFigureSnapshot'
-import type { ReaderFigureGeometry } from '../core/readerFigureGroups'
+import type { ReaderFigureGeometry } from '@features/document/core'
 
 function pngBase64(canvas: HTMLCanvasElement): Promise<string> {
   return new Promise((resolve, reject) => canvas.toBlob(blob => {

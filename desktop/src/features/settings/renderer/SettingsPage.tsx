@@ -10,7 +10,7 @@ import type {
   CredentialValidation,
   SettingsUpdate
 } from '../contract/settingsTypes'
-import type { ActiveTranslationProviderId } from '@features/translation/contract/translationTypes'
+import type { ActiveTranslationProviderId } from '@features/document/contract/translation'
 import type { StorageInfo, UsageAnalytics } from '../contract/settingsSchemas'
 import { UsageDashboard } from './SettingsDashboards'
 import { StorageSettings, type LibraryAction } from './StorageSettings'

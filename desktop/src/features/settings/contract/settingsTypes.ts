@@ -1,4 +1,4 @@
-import { type TranslationProviderId } from '@features/translation/contract/translationTypes'
+import { type TranslationProviderId } from '@features/document/contract/translation'
 
 /** Settings and credential status shapes (API keys themselves never leave the platform vault). */
 

@@ -1,5 +1,5 @@
 import { createConnection, type KeyProvider, type ProviderKey } from '@platform/models/contract/models'
-import { keyConnection } from '@platform/models/main/modelRuntime'
+import { keyConnection } from '@platform/models/runtime/modelRuntime'
 import type { CredentialVault } from '@platform/credentials/main/credentialVault'
 
 /** One resolved key on a provider's connection (the default one unless an id suffix is given). */

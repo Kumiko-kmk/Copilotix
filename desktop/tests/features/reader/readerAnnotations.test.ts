@@ -5,7 +5,7 @@ import { type DocumentAnnotation } from '../../../src/features/reader/contract/r
 import { buildAnnotationDiff, replayAnnotationDiff } from '../../../src/features/reader/renderer/annotationMutations'
 import { readerReferenceSections } from '../../../src/features/reader/renderer/readerReferenceSections'
 import { buildCitationIndex, counterpartEntry, findCitations, looksLikeAuthorLine, superscriptCitation } from '../../../src/features/reader/renderer/readerCitations'
-import { type ReaderBlock } from '../../../src/features/reader/core/readerDocument'
+import { type ReaderBlock } from '@features/document/core'
 
 describe("readerAnnotations", () => {
   describe('reader annotation intervals', () => {

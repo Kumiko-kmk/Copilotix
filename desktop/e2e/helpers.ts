@@ -8,13 +8,14 @@ import { BLOCK_MAPPING_VERSION, buildBlockMappings } from '../src/features/parsi
 import { TABLE_TRANSLATION_PROTOCOL, TRANSLATION_PIPELINE_VERSION } from '../src/features/translation/contract/translationPlanProtocol'
 import { V2Database } from '../src/platform/database/utility/v2Database'
 import { V2TaskRepositoryCompat } from '../src/features/library/utility/v2TaskRepositoryCompat'
+import { SqliteJobRepository } from '../src/platform/jobs/utility/sqliteJobRepository'
 import type { ArtifactKind } from '../src/features/library/contract/artifacts'
 import { shouldDisableGpuSandbox, shouldUseHostCompatibilityMode } from './launchPolicy'
 import { credentialServiceForRuntime, WindowsCredentialVault, type CredentialAccount } from '../src/platform/credentials/main/credentialVault'
 import {
   MARKDOWN_MAPPING_ALGORITHM_VERSION,
   splitMarkdownBlocks
-} from '../src/features/parsing/core/markdownBlocks'
+} from '@features/document/core'
 
 /** Keep deterministic layout fixtures aligned with the compact browse IPC. */
 export async function mockSavedArchiveCatalog(app: Awaited<ReturnType<typeof launchElectron>>, page: Page,
@@ -100,6 +101,8 @@ export async function seedReaderTask(
     englishTitle?: string
     /** Save one figure crop and figures.json, as a matured paper has, so the archive can open it. */
     savedCoverFigure?: boolean
+    /** Leaves the paper mid-parse: its job is leased to nobody, so the app shows it parsing and never runs it. */
+    heldParsing?: boolean
   }
 ): Promise<string> {
   const taskId = options?.taskId ?? (options?.missingPdf
@@ -197,7 +200,7 @@ export async function seedReaderTask(
   const database = new V2Database(join(workspace.userData, 'copilotix-desktop-v2.sqlite3'))
   const repository = new V2TaskRepositoryCompat(database)
   const now = new Date().toISOString()
-  const taskStatus = options?.missingPdf ? 'failed' : 'completed'
+  const taskStatus = options?.missingPdf ? 'failed' : options?.heldParsing ? 'parsing' : 'completed'
   repository.insertTask({
     id: taskId,
     originalName,
@@ -239,6 +242,7 @@ export async function seedReaderTask(
       // Some fixtures intentionally omit translated or supplemental files.
     }
   }
+  if (options?.heldParsing) new SqliteJobRepository(database).claimBatch({ now, leaseOwner: 'e2e-held', leaseExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), kind: 'parse' })
   repository.close()
   return taskId
 }

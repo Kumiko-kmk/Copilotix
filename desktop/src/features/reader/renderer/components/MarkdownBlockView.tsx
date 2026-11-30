@@ -1,12 +1,12 @@
 import SafeMarkdown from './SafeMarkdown'
 import React from 'react'
-import type { ReaderBlock } from '../../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 import type { BlockSelection } from '../../contract/readerTypes'
 import ReaderFigureSnapshot, { type FigureRenderState } from './ReaderFigureSnapshot'
 import ReaderFigureMosaic from './ReaderFigureMosaic'
 import { isEditableTarget } from './markdownPaneDom'
 import type { FigureMosaic } from '../readerFigureMosaic'
-import type { ReaderFigureGroup } from '../../core/readerFigureGroups'
+import type { ReaderFigureGroup } from '@features/document/core'
 import type { ReaderNote } from '../../contract/readerNotes'
 
 /** One rendered Markdown block of the reader (text, table, formula or figure group) with its overlays. */

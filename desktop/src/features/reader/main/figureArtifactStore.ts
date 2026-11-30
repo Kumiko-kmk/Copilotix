@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { ReaderFigureGeometry } from '../core/readerFigureGroups'
+import type { ReaderFigureGeometry } from '@features/document/core'
 import type { FigureArtifact, FigureArtifactManifest } from '../core/figureArtifacts'
 
 const imagePathPattern = /^images\/figures\/figure-p\d+-[a-f0-9]{24}\.png$/u

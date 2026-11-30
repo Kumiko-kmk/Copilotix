@@ -1,7 +1,7 @@
 import React from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
-import type { ReaderFigureGroup } from '../../core/readerFigureGroups'
+import type { ReaderFigureGroup } from '@features/document/core'
 
 export type FigureRenderState = 'pending' | 'ready' | 'failed'
 export const FIGURE_MAX_PIXELS = 8_000_000

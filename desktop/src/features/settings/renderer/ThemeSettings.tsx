@@ -14,7 +14,8 @@ function previewStyle(theme: ThemeDefinition): React.CSSProperties {
     '--t-primary-soft': colors.primarySoft,
     '--t-floor': colors.archiveFloor,
     '--t-card': colors.archiveCard,
-    '--t-edge': colors.archiveEdge
+    '--t-edge': colors.archiveEdge,
+    '--t-node': colors.archiveNetworkNode
   } as React.CSSProperties
 }
 
@@ -25,6 +26,7 @@ function ThemePreview(): React.JSX.Element {
       <span className="theme-preview-eyebrow" />
       <span className="theme-preview-title">文 Aa</span>
       <span className="theme-preview-tabs"><i className="active" /><i /><i /></span>
+      <span className="theme-preview-nodes"><i /><i /><i /></span>
       <span className="theme-preview-sheet">
         <i /><i className="marked" /><i /><b />
       </span>

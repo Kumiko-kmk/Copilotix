@@ -8,6 +8,7 @@
   --archive-edge: var(--theme-archive-edge);
   --archive-tray: var(--theme-archive-tray);
   --archive-accent: var(--primary);
+  --archive-network-node: var(--theme-archive-network-node);
   --archive-index-done: var(--theme-archive-index);
   --archive-index-active: var(--primary);
   --archive-index-partial: #d39b35;

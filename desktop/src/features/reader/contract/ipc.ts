@@ -1,6 +1,6 @@
 import { invokeChannel, type IpcBridge } from '@platform/ipc/contract/channels'
 import { figureDisplayChoicesSchema, figureDisplayRequestSchema, figureDisplaySetRequestSchema, type FigureDisplayDesktopApi } from './figureDisplay'
-import { markdownEditRequestSchema, markdownEditResultSchema, type MarkdownEditRequest, type ResolvedMarkdownEdits } from './markdownEdits'
+import { markdownEditRequestSchema, markdownEditResultSchema, type MarkdownEditRequest, type ResolvedMarkdownEdits } from '@features/document/contract/markdownEdits'
 import { readerNoteDeleteSchema, readerNoteUpsertSchema, readerNotesRequestSchema, readerNotesSchema, type ReaderNote, type ReaderNotes } from './readerNotes'
 import {
   cacheDocumentFigureRequestSchema,

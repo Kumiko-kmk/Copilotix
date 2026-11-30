@@ -8,7 +8,7 @@ import type { TaskComputePort } from '@features/library/contract/taskCompute'
 import { PathPolicy } from '@platform/files/runtime/pathPolicy'
 import { ArtifactService, shouldIncludeResultZipEntry } from '../../../src/features/reader/main/artifactService'
 import type { TaskRepositoryCompat } from '../../../src/features/library/contract/taskRepository'
-import { alignMarkdownBlocks, MARKDOWN_MAPPING_ALGORITHM_VERSION } from '../../../src/features/parsing/core/markdownBlocks'
+import { alignMarkdownBlocks, MARKDOWN_MAPPING_ALGORITHM_VERSION } from '@features/document/core'
 import { TABLE_TRANSLATION_PROTOCOL, TRANSLATION_PIPELINE_VERSION } from '../../../src/features/translation/contract/translationPlanProtocol'
 import type { CopilotixTask } from '../../../src/features/library/contract/documentTypes'
 

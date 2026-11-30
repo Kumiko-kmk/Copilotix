@@ -1,6 +1,6 @@
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
-import { figureAssetName, type ReaderFigureGeometry } from './readerFigureGroups'
+import { figureAssetName, type ReaderFigureGeometry } from '@features/document/core'
 import { isLocalMarkdownImage } from '@platform/markdown/core/standardMarkdown'
 
 export interface FigureArtifact {

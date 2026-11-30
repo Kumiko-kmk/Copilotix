@@ -18,13 +18,13 @@ import WorkflowSteps from './WorkflowSteps'
 import { takeLibraryFocus } from './archive/libraryFocus'
 import type { ArchivePreparationStep } from './archive/useArchivePreparation'
 import { useArchiveCatalog } from './archive/useArchiveCatalog'
-import ArchiveOverview from './archive/ArchiveOverview'
+import ArchiveNetwork from './archive/ArchiveNetwork'
 import './archive/paperArchive.css'
 
 // Survives page switches so returning from the reader lands on the same paper.
 let lastPaperId: string | null = null
 const SEARCH_LIMIT = 40
-/** The overview network retracts (ArchiveOverview.css) before the camera descends. */
+/** The paper network retracts (ArchiveNetwork.css) before the camera descends. */
 const OVERVIEW_RETRACT_MS = 360
 
 type Selection = { cell: ArchiveCell; paper: ArchivePaper | null }
@@ -336,11 +336,11 @@ export default function LibraryPage(props: {
       </header>
       {overview ? (
         <>
-          <div className={`archive-overview-wash${overviewClosing ? ' closing' : ''}`} aria-hidden="true" />
-          <ArchiveOverview shelves={shelves} translatedTitle={(id) => catalog.get(id)?.translatedTitle} closing={overviewClosing}
+          <div className={`archive-network-wash${overviewClosing ? ' closing' : ''}`} aria-hidden="true" />
+          <ArchiveNetwork shelves={shelves} relations={categories?.links ?? []} revision={categories?.revision ?? ''} translatedTitle={(id) => catalog.get(id)?.translatedTitle} closing={overviewClosing}
             onPick={pickFromOverview} onClose={() => toggleOverview(false)} />
           {/* Same return control as an opened file, in the same place. */}
-          <button type="button" className={`paper-archive-detail-back archive-overview-back${overviewClosing ? ' closing' : ''}`} onClick={() => toggleOverview(false)}>
+          <button type="button" className={`paper-archive-detail-back archive-network-back${overviewClosing ? ' closing' : ''}`} onClick={() => toggleOverview(false)}>
             <ArrowLeftOutlined aria-hidden="true" /><span>返回文库</span><kbd>Esc</kbd>
           </button>
         </>

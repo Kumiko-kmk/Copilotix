@@ -1,8 +1,8 @@
 import React from 'react'
 import { Alert, Button } from 'antd'
 import AppleLoader from '@platform/ui/renderer/AppleLoader'
-import type { ReaderBlock } from '../../core/readerDocument'
-import type { ReaderFigureGroup } from '../../core/readerFigureGroups'
+import type { ReaderBlock } from '@features/document/core'
+import type { ReaderFigureGroup } from '@features/document/core'
 import BlockContextMenu, { type BlockMenuItem } from './BlockContextMenu'
 import type { ReaderBlockMove } from './ReaderBlockReorder'
 

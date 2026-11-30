@@ -1,7 +1,7 @@
 import type { DocumentBase } from '@features/document/contract/documentModel'
 import { documentModelDescriptor } from '@features/document/contract/rpc'
 /** IPC schemas for documents, imports and their legacy task projection. */
-import { resolvedMarkdownEditsSchema } from '@features/reader/contract/markdownEdits'
+import { resolvedMarkdownEditsSchema } from '@features/document/contract/markdownEdits'
 import { z } from 'zod'
 import { boundedId, boundedPath, documentContent, documentFilename, documentProgress, documentTimestamp, documentUrl, noNul, safeName, timestamp, uuid } from '@platform/ipc/contract/validation'
 import type { CopilotixTask } from './documentTypes'

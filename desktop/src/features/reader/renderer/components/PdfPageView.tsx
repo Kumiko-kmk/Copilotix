@@ -1,6 +1,6 @@
 import React from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
+import type { BlockMapping } from '@features/document/contract/blocks'
 import type { BlockSelection } from '../../contract/readerTypes'
 import { pdfPageRenderScheduler, type ScheduledPdfRender } from '../pdfRenderScheduler'
 import { recordReaderDuration } from '../readerPerformance'

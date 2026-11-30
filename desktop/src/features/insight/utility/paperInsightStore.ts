@@ -119,14 +119,14 @@ export class PaperInsightStore {
    * What library categorisation needs to know cheaply: the text revision, whether there is text
    * at all, and the field named by the paper's AI file card. A broken card only loses the name.
    */
-  async categoryMeta(documentId: string): Promise<{ revision: string; readable: boolean; area: string | null }> {
+  async categoryMeta(documentId: string): Promise<{ revision: string; readable: boolean; translated: boolean; area: string | null }> {
     const snapshot = await this.snapshot(documentId)
     let area: string | null = null
     try {
       const state = await this.get(documentId)
       if (state.status === 'ready' && 'brief' in state) area = state.brief.field.area
     } catch { /* Uncategorised by name only; the content still counts. */ }
-    return { revision: snapshot.sourceRevision, readable: Boolean(snapshot.translated ?? snapshot.original), area }
+    return { revision: snapshot.sourceRevision, readable: Boolean(snapshot.translated ?? snapshot.original), translated: Boolean(snapshot.translated), area }
   }
 
   /**

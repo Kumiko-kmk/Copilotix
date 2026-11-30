@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { TranslationProviderId } from './translationTypes'
+import type { TranslationProviderId } from '@features/document/contract/translation'
 
 /** Versions are part of the on-disk plan identity. Do not change casually. */
 export * from '@features/document/contract/artifactVersions'

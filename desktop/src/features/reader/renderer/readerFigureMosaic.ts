@@ -1,4 +1,4 @@
-import { figureAssetName, type FigureBox, type ReaderFigureGroup } from '../core/readerFigureGroups'
+import { figureAssetName, type FigureBox, type ReaderFigureGroup } from '@features/document/core'
 
 /**
  * A figure the reader cannot crop from the PDF (no confirmed caption or boundary, or a failed

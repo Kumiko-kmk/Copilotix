@@ -1,5 +1,5 @@
 import type { ProviderKey } from '@platform/models/contract/models'
-import type { ModelGateway } from './modelGateway'
+import type { ModelGateway } from '@platform/models/main/modelGateway'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import { PAPER_CHAT_DEFAULT_BUDGET, PAPER_CHAT_MODELS, paperChatAskRequestSchema, paperContextResultSchema, resolvePaperChatProvider, resolvePaperChatModel, type PaperChatAskRequest, type PaperChatProvider, type PaperContext, type PaperContextRequest } from '../contract/paperChatSchemas'
@@ -7,10 +7,10 @@ import { canTransitionRagStreamEvent, citationSchema, ragErrorCodeSchema, ragStr
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
 import { paperChatTurnSelections, type StoredPaperChatTurn, type PaperChatDeleteTurnRequest, type PaperChatLoadRequest, type PaperChatPage, type PaperChatSession } from '../contract/paperChatStorageSchemas'
 import type { ProviderTokenUsage } from '@features/settings/main'
-import type { ChatContentPart, ChatMessage } from './chatProvider'
+import type { ChatContentPart, ChatMessage } from '@platform/models/main/cloudProvider'
 import { PAPER_CHAT_MAX_IMAGE_TOTAL_BYTES, paperChatImageUnsupportedMessage, type PaperChatFigureRequest, type PaperChatFigureSource, type PaperChatTurnFigure } from '../contract/paperChatFigures'
 import type { MultimodalChatMessage } from '@platform/codex/contract/chatMessages'
-import { abortable, ChatProviderError } from './chatProvider'
+import { abortable, ChatProviderError } from '@platform/models/main/cloudProvider'
 
 type EventBody = RagStreamEvent extends infer E ? E extends RagStreamEvent ? Omit<E, 'requestId' | 'sequence'> : never : never
 type Run = { requestId: string; documentId: string; controller: AbortController; done: Promise<void>; emit(event: EventBody): void; finish(): void; turn: StoredPaperChatTurn; figures: PaperChatFigureSource[] }
