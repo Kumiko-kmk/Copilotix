@@ -2,16 +2,9 @@ packages:
   - desktop
 
 allowBuilds:
-  better-sqlite3: true
   electron: true
   electron-winstaller: true
   esbuild: true
 
 minimumReleaseAgeExclude:
   - electron@44.1.1
-
-onlyBuiltDependencies:
-  - '@napi-rs/keyring'
-  - electron
-  - electron-winstaller
-  - esbuild
