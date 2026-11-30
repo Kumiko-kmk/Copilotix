@@ -1,5 +1,5 @@
 import type { DocumentSummary } from '../../contract/documentSchemas'
-import { ALL_PAPERS_NAME } from '../../contract/libraryCategories'
+import { ALL_PAPERS_NAME, isProcessingStatus, PROCESSING_CATEGORY } from '../../contract/libraryCategories'
 
 export type ArchivePaper = Pick<DocumentSummary, 'id' | 'displayName' | 'originalName' | 'createdAt' | 'workflow'> & { updatedAt?: string; sourceHash?: string; contentVersions?: DocumentSummary['contentVersions'] }
 
@@ -37,7 +37,8 @@ export function nearestOccurrence(value: number, center: number, period: number)
 
 /**
  * One shelf per content category, in the order given (largest first) and with each category's
- * papers in its own order. Papers the categories do not know yet (just imported) join 待分类.
+ * papers in its own order. Papers the categories do not know yet join 处理队列 while they are being
+ * processed and 待分类 otherwise.
  * Without categories the whole library is one shelf, newest first.
  */
 export function groupPapersByCategory(papers: readonly ArchivePaper[], categories?: readonly ArchiveCategory[] | null): ArchiveShelf[] {
@@ -55,11 +56,21 @@ export function groupPapersByCategory(papers: readonly ArchivePaper[], categorie
     })
     if (members.length) shelves.push({ key: category.id, label: category.name, category: category.name, papers: members })
   }
-  const unsorted = papers.filter((paper) => !placed.has(paper.id)).sort(newestFirst)
+  const unknown = papers.filter((paper) => !placed.has(paper.id)).sort(newestFirst)
+  const processing = unknown.filter((paper) => isProcessingStatus(paper.workflow.status))
+  const unsorted = unknown.filter((paper) => !isProcessingStatus(paper.workflow.status))
   if (unsorted.length) {
     const pending = shelves.find((shelf) => shelf.key === UNSORTED.id)
     if (pending) pending.papers.push(...unsorted)
     else shelves.push({ key: UNSORTED.id, label: UNSORTED.name, category: UNSORTED.name, papers: unsorted })
+  }
+  if (processing.length) {
+    const queue = shelves.find((shelf) => shelf.key === PROCESSING_CATEGORY.id)
+    if (queue) queue.papers = [...queue.papers, ...processing].sort(newestFirst)
+    else {
+      const before = shelves.findIndex((shelf) => shelf.key === UNSORTED.id)
+      shelves.splice(before < 0 ? shelves.length : before, 0, { key: PROCESSING_CATEGORY.id, label: PROCESSING_CATEGORY.name, category: PROCESSING_CATEGORY.name, papers: processing })
+    }
   }
   return shelves
 }

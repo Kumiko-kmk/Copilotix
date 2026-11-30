@@ -46,6 +46,17 @@ describe("paperArchive", () => {
       expect(shelves[2]!.papers).toEqual([d])
     })
 
+    it('puts a just-imported processing paper in 处理队列 before 待分类, ahead of the next categories', () => {
+      const [a, b, c] = [paper('2026-10-10T10:00:00.000Z'), paper('2026-10-11T10:00:00.000Z', 'uploading'), paper('2026-10-12T10:00:00.000Z', 'failed')]
+      const shelves = groupPapersByCategory([a!, b!, c!], [{ id: 'c-x', name: 'X', paperIds: [a!.id] }])
+      expect(shelves.map((shelf) => shelf.label)).toEqual(['X', '处理队列', '待分类'])
+      expect(shelves[1]!.papers).toEqual([b])
+      expect(shelves[2]!.papers).toEqual([c])
+      // Already in the server's queue: a newer import joins the same shelf, newest first.
+      const merged = groupPapersByCategory([a!, b!], [{ id: 'c-x', name: 'X', paperIds: [a!.id] }, { id: 'processing', name: '处理队列', paperIds: [] }])
+      expect(merged.map((shelf) => shelf.label)).toEqual(['X', '处理队列'])
+    })
+
     it('adds papers the categories do not know to an existing 待分类 shelf', () => {
       const [a, b] = [paper(october), paper(october)]
       const shelves = groupPapersByCategory([a!, b!], [{ id: 'pending', name: '待分类', paperIds: [a!.id] }])

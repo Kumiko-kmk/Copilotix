@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { LIBRARY_CATEGORY_PAGE_SIZE, type LibraryCategoriesPage } from '../contract/libraryCategories'
+import { isProcessingStatus, LIBRARY_CATEGORY_PAGE_SIZE, LIBRARY_LINK_SCALE, type LibraryCategoriesPage } from '../contract/libraryCategories'
 import type { DocumentSummary } from '../contract/documentSchemas'
-import { categoryTerms, classifyLibrary, type CategorySource, type ClassifiedCategory } from './libraryCategories'
+import { analyzeLibrary, categoryTerms, type CategorySource, type ClassifiedCategory } from './libraryCategories'
 
 export interface CategoryStore {
-  categoryMeta(documentId: string): Promise<{ revision: string; readable: boolean; area: string | null }>
+  categoryMeta(documentId: string): Promise<{ revision: string; readable: boolean; translated: boolean; area: string | null }>
   categoryText(documentId: string, signal: AbortSignal): Promise<string | null>
 }
 
@@ -56,7 +56,13 @@ export class LibraryCategoryService {
     const fingerprint = createHash('sha256')
     for (const summary of summaries) {
       signal.throwIfAborted()
-      const meta = await store.categoryMeta(summary.id).catch(() => ({ revision: 'unreadable', readable: false, area: null }))
+      const meta = await store.categoryMeta(summary.id).catch(() => ({ revision: 'unreadable', readable: false, translated: false, area: null }))
+      // A paper with a finished translation stays in its group while one paragraph is translated again.
+      if (isProcessingStatus(summary.workflow.status) && !meta.translated) {
+        fingerprint.update(`${summary.id}|processing\n`)
+        sources.push({ id: summary.id, createdAt: summary.createdAt, terms: null, area: null, processing: true })
+        continue
+      }
       let cached = this.terms.get(summary.id)
       if (!cached || cached.revision !== meta.revision) {
         const text = meta.readable ? await store.categoryText(summary.id, signal).catch(() => null) : null
@@ -70,8 +76,16 @@ export class LibraryCategoryService {
     for (const id of this.terms.keys()) if (!ids.has(id)) this.terms.delete(id)
     const revision = fingerprint.digest('hex').slice(0, 16)
     if (this.last?.revision === revision) return this.last
-    const categories = classifyLibrary(sources)
-    const items = categories.flatMap((category, index) => category.paperIds.map((documentId, rank) => ({ documentId, category: index, rank })))
+    const { categories, related } = analyzeLibrary(sources)
+    const members = categories.flatMap((category, index) => category.paperIds.map((documentId, rank) => ({ documentId, category: index, rank })))
+    const positions = new Map(members.map((member, position) => [member.documentId, position]))
+    const items = members.map((member) => {
+      const links = (related.get(member.documentId) ?? []).flatMap(([other, similarity]) => {
+        const position = positions.get(other)
+        return position === undefined ? [] : [[position, Math.min(LIBRARY_LINK_SCALE, Math.max(1, Math.round(similarity * LIBRARY_LINK_SCALE)))] as [number, number]]
+      })
+      return links.length ? { ...member, links } : member
+    })
     this.last = { revision, categories, items }
     return this.last
   }

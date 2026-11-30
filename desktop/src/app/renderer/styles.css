@@ -31,6 +31,7 @@ button, input, select { font: inherit; }
   --theme-archive-edge: #fff5e9;
   --theme-archive-index: #e4d6c5;
   --theme-archive-tray: #806447;
+  --theme-archive-network-node: #8d7c67;
   --theme-archive-card-selected: #ffffff;
   --ink: #2f2a24;
   --ease-out: cubic-bezier(.2, .8, .2, 1);

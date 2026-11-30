@@ -7,12 +7,13 @@
  * 2. TF-IDF vectors (sublinear tf, top terms only) and cosine similarity through an inverted
  *    index, so cost follows term overlap rather than the square of the library size.
  * 3. A nearest-neighbour graph split into communities with Louvain; the resolution is chosen for
- *    good modularity near √n groups, never one group per paper.
+ *    good modularity near √n groups, never one group per paper. The same similarities are returned
+ *    as each paper's most related papers, for the paper network.
  * 4. Names come from the members' AI file cards (field.area) when there are any, otherwise from
  *    the group's most distinctive shared words (c-TF-IDF).
  */
 import { createHash } from 'node:crypto'
-import { ALL_PAPERS_NAME, CATEGORY_NAME_MAX } from '../contract/libraryCategories'
+import { ALL_PAPERS_NAME, CATEGORY_NAME_MAX, LIBRARY_LINKS_PER_PAPER, PROCESSING_CATEGORY } from '../contract/libraryCategories'
 
 export interface CategorySource {
   id: string
@@ -21,12 +22,14 @@ export interface CategorySource {
   terms: ReadonlyMap<string, number> | null
   /** field.area of the paper's AI file card, when it has one. */
   area: string | null
+  /** Still being parsed or first translated: kept out of the grouping so it cannot move other papers. */
+  processing?: boolean
 }
 
 export interface ClassifiedCategory {
   id: string
   name: string
-  named: 'brief' | 'terms' | 'pending'
+  named: 'brief' | 'terms' | 'processing' | 'pending'
   /** Most typical paper first. */
   paperIds: string[]
 }
@@ -122,9 +125,21 @@ const clipName = (name: string): string => {
   return clean.length > CATEGORY_NAME_MAX ? `${clean.slice(0, CATEGORY_NAME_MAX - 1)}…` : clean
 }
 
+export interface LibraryAnalysis {
+  categories: ClassifiedCategory[]
+  /** Each paper's most related papers, strongest first, as [paper id, cosine similarity]. */
+  related: ReadonlyMap<string, ReadonlyArray<readonly [string, number]>>
+}
+
 export function classifyLibrary(sources: readonly CategorySource[]): ClassifiedCategory[] {
-  const ready = sources.filter((source) => source.terms && source.terms.size > 0)
-  const pending = sources.filter((source) => !source.terms || source.terms.size === 0)
+  return analyzeLibrary(sources).categories
+}
+
+export function analyzeLibrary(sources: readonly CategorySource[]): LibraryAnalysis {
+  const processing = sources.filter((source) => source.processing)
+  const settled = sources.filter((source) => !source.processing)
+  const ready = settled.filter((source) => source.terms && source.terms.size > 0)
+  const pending = settled.filter((source) => !source.terms || source.terms.size === 0)
   const newestFirst = (a: CategorySource, b: CategorySource): number => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)
   const result: ClassifiedCategory[] = []
   const n = ready.length
@@ -149,30 +164,32 @@ export function classifyLibrary(sources: readonly CategorySource[]): ClassifiedC
     return top.map(([term, w]) => [term, w / norm] as [number, number])
   })
 
+  // Cosine similarity through an inverted index; each paper keeps its nearest neighbours.
+  const postings = vocabulary.map(() => [] as Array<[number, number]>)
+  vectors.forEach((vector, paper) => { for (const [term, w] of vector) postings[term]!.push([paper, w]) })
+  const accumulator = new Float64Array(n)
+  const edgeMap = new Map<string, { a: number; b: number; w: number }>()
+  const related = new Map<string, Array<readonly [string, number]>>()
+  const similarity = (a: number, b: number): number => {
+    let sum = 0
+    const other = new Map(vectors[b])
+    for (const [term, w] of vectors[a]!) sum += w * (other.get(term) ?? 0)
+    return sum
+  }
+  for (let paper = 0; paper < n; paper++) {
+    accumulator.fill(0)
+    for (const [term, w] of vectors[paper]!) for (const [other, wo] of postings[term]!) if (other !== paper) accumulator[other]! += w * wo
+    const ranked = [...accumulator.keys()].filter((other) => other !== paper && accumulator[other]! > 0).sort((a, b) => accumulator[b]! - accumulator[a]!)
+    related.set(ready[paper]!.id, ranked.slice(0, LIBRARY_LINKS_PER_PAPER).map((other) => [ready[other]!.id, accumulator[other]!] as const))
+    for (const other of ranked.filter((candidate) => accumulator[candidate]! > 0.02).slice(0, NEIGHBOURS)) {
+      const key = paper < other ? `${paper}:${other}` : `${other}:${paper}`
+      if (!edgeMap.has(key)) edgeMap.set(key, { a: Math.min(paper, other), b: Math.max(paper, other), w: accumulator[other]! })
+    }
+  }
+
   let groups: number[][]
   if (n < 4 || vocabulary.length < 8) groups = n ? [ready.map((_, position) => position)] : []
   else {
-    // Cosine similarity through an inverted index; each paper keeps its nearest neighbours.
-    const postings = vocabulary.map(() => [] as Array<[number, number]>)
-    vectors.forEach((vector, paper) => { for (const [term, w] of vector) postings[term]!.push([paper, w]) })
-    const accumulator = new Float64Array(n)
-    const edgeMap = new Map<string, { a: number; b: number; w: number }>()
-    const similarity = (a: number, b: number): number => {
-      let sum = 0
-      const other = new Map(vectors[b])
-      for (const [term, w] of vectors[a]!) sum += w * (other.get(term) ?? 0)
-      return sum
-    }
-    for (let paper = 0; paper < n; paper++) {
-      accumulator.fill(0)
-      for (const [term, w] of vectors[paper]!) for (const [other, wo] of postings[term]!) if (other !== paper) accumulator[other]! += w * wo
-      const nearest = [...accumulator.keys()].filter((other) => other !== paper && accumulator[other]! > 0.02)
-        .sort((a, b) => accumulator[b]! - accumulator[a]!).slice(0, NEIGHBOURS)
-      for (const other of nearest) {
-        const key = paper < other ? `${paper}:${other}` : `${other}:${paper}`
-        if (!edgeMap.has(key)) edgeMap.set(key, { a: Math.min(paper, other), b: Math.max(paper, other), w: accumulator[other]! })
-      }
-    }
     const edges = [...edgeMap.values()]
     // About √n columns (4 for 14 papers, 6 for 37, 10 for 100): enough to separate topics, few
     // enough to browse. Among the resolutions tried, modularity decides, nudged toward that count.
@@ -255,6 +272,7 @@ export function classifyLibrary(sources: readonly CategorySource[]): ClassifiedC
   })
   named.sort((a, b) => b.paperIds.length - a.paperIds.length || a.name.localeCompare(b.name, 'zh'))
   result.push(...named)
+  if (processing.length) result.push({ ...PROCESSING_CATEGORY, named: 'processing', paperIds: processing.slice().sort(newestFirst).map((source) => source.id) })
   if (pending.length) result.push({ id: 'pending', name: '待分类', named: 'pending', paperIds: pending.slice().sort(newestFirst).map((source) => source.id) })
-  return result
+  return { categories: result, related }
 }

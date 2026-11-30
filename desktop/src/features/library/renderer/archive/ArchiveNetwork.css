@@ -1,0 +1,68 @@
+/*
+ * Rotatable 3D paper network over the overview camera (about 1.1 s climb). The background blurs as
+ * the camera rises and the network fades in once it arrives. Closing retracts it (360 ms,
+ * OVERVIEW_RETRACT_MS) before the descent. Labels are positioned by the frame loop, so they
+ * ignore the pointer: the canvas underneath handles every drag, wheel and click.
+ */
+.archive-network {
+  position: absolute; z-index: 4; inset: 0;
+  color: var(--ink); animation: archive-network-fade .5s ease .55s backwards;
+}
+.archive-network-head {
+  position: absolute; z-index: 2; top: calc(var(--page-top) + 18px); left: var(--archive-gutter);
+  display: flex; align-items: baseline; gap: 14px; pointer-events: none;
+}
+.archive-network-head strong { font-size: 20px; font-weight: 700; letter-spacing: .06em; }
+.archive-network-head > span:last-child { color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+.archive-network-stage { position: absolute; inset: 0; outline: none; cursor: grab; touch-action: none; }
+.archive-network-stage:active { cursor: grabbing; }
+.archive-network-stage canvas { display: block; }
+.archive-network-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.archive-network-label {
+  position: absolute; top: 0; left: 0; display: -webkit-box; overflow: hidden; visibility: hidden; transform-origin: 0 0;
+  width: max-content; max-width: 176px; padding: 0; border: 0; background: none; color: var(--ink);
+  font: inherit; font-size: 12px; line-height: 1.32; text-align: left; pointer-events: none; will-change: transform;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  text-shadow: 0 0 3px var(--surface), 0 0 7px var(--surface), 0 0 12px var(--surface);
+}
+.archive-network-label:focus-visible { outline: 1px solid var(--archive-accent); outline-offset: 2px; }
+.archive-network-error { position: absolute; top: 50%; left: 50%; margin: 0; color: var(--muted); font-size: 14px; transform: translate(-50%, -50%); }
+.archive-network-groups {
+  position: absolute; z-index: 2; right: 240px; bottom: 24px; left: 240px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-height: 76px; overflow: hidden;
+}
+.archive-network-groups button {
+  display: inline-flex; align-items: baseline; gap: 7px; max-width: 240px; padding: 6px 12px; border: 0; border-radius: 4px;
+  background: color-mix(in srgb, var(--sheet) 82%, transparent); color: var(--ink); font: inherit; font-size: 12.5px; letter-spacing: .03em; cursor: pointer;
+  white-space: nowrap; transition: background-color .16s ease, color .16s ease;
+}
+.archive-network-groups button small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.archive-network-groups button:hover { background: var(--sheet); }
+.archive-network-groups button[aria-pressed="true"] { background: var(--archive-accent); color: var(--on-ink); }
+.archive-network-groups button[aria-pressed="true"] small { color: inherit; opacity: .8; }
+.archive-network-groups button:focus-visible { outline: 2px solid var(--archive-accent); outline-offset: 2px; }
+
+/* Retract: everything leaves together before the camera descends. */
+.archive-network.closing, .archive-network-wash.closing, .paper-archive-detail-back.archive-network-back.closing {
+  animation: archive-network-retract .36s var(--ease-in, ease-in) forwards; pointer-events: none;
+}
+
+/* A soft wash keeps the network and its labels readable over the drifting array in every theme. */
+.archive-network-wash {
+  position: absolute; z-index: 3; inset: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  animation: archive-network-fade .6s ease .4s backwards;
+}
+.paper-archive-detail-back.archive-network-back { z-index: 5; animation: archive-network-fade .4s ease .9s backwards; }
+
+/* While the overview shows, the browse UI steps aside and the drifting array recedes into a blur. */
+.paper-archive-page.overview-open :is(.paper-archive-brand, .paper-archive-veil, .paper-archive-floor-veil, .paper-archive-panel, .paper-archive-tools, .paper-archive-search, .paper-archive-footer, .paper-archive-hints, .paper-archive-index, .paper-archive-shelves, .paper-archive-rows, .paper-archive-ruler) { opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+.paper-archive-page.overview-open .paper-archive-stage { opacity: .4; filter: saturate(.7) blur(2.5px); transition: opacity .9s var(--ease-out), filter .9s var(--ease-out); }
+.paper-archive-stage { transition: opacity .7s var(--ease-out), filter .7s var(--ease-out); }
+
+@keyframes archive-network-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes archive-network-retract { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) {
+  .archive-network, .archive-network-wash, .archive-network-back { animation: none !important; }
+  .paper-archive-stage { transition: none; }
+}

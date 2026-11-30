@@ -176,6 +176,8 @@
 .theme-preview-tabs { top: 50%; left: 9%; display: flex !important; gap: 4px; }
 .theme-preview-tabs i { width: 10px; height: 2px; background: var(--t-muted); opacity: .5; }
 .theme-preview-tabs i.active { background: var(--t-ink); box-shadow: 0 4px 0 -1px var(--t-primary); opacity: 1; }
+.theme-preview-nodes { top: 60%; left: 9%; display: flex !important; gap: 3px; }
+.theme-preview-nodes i { width: 5px; height: 5px; border-radius: 50%; background: var(--t-node); }
 .theme-preview-sheet { top: 13%; right: 8%; display: grid !important; width: 42%; height: 44%; padding: 7% 8%; align-content: start; gap: 4px; border: 1px solid var(--t-border); border-radius: 2px; background: var(--t-sheet); }
 .theme-preview-sheet i { height: 2px; background: var(--t-muted); opacity: .4; }
 .theme-preview-sheet i.marked { height: 5px; background: var(--t-primary-soft); box-shadow: inset 2px 0 0 var(--t-primary); opacity: 1; }
@@ -273,7 +275,7 @@
 /* Appearance: each theme a plain swatch in its own colours, then a reading sample that takes the rest of the height. */
 .is-window .theme-groups { gap: 12px; }
 .is-window .theme-group-label { display: none; }
-.is-window :is(.theme-preview-eyebrow, .theme-preview-tabs, .theme-preview-floor, .theme-preview-sheet) { display: none !important; }
+.is-window :is(.theme-preview-eyebrow, .theme-preview-tabs, .theme-preview-nodes, .theme-preview-floor, .theme-preview-sheet) { display: none !important; }
 .is-window .theme-preview { aspect-ratio: 16 / 9; border-radius: 8px; }
 .is-window .theme-preview-title { top: 50%; left: 12%; transform: translateY(-50%); font-size: 13px; }
 .is-window .theme-preview::after { position: absolute; top: 50%; right: 12%; width: 8px; height: 8px; border-radius: 50%; background: var(--t-primary); content: ""; transform: translateY(-50%); }

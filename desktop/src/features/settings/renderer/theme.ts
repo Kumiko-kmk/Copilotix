@@ -30,6 +30,8 @@ export interface ThemeColors {
   archiveEdge: string
   archiveIndex: string
   archiveTray: string
+  /** Every paper in the library's 3D network; a selected group switches to the accent. */
+  archiveNetworkNode: string
 }
 
 export interface ThemeDefinition {
@@ -50,27 +52,27 @@ const dark = (id: string, name: string, label: string, colors: Omit<ThemeColors,
 export const THEMES: readonly ThemeDefinition[] = [
   light('archive', '档案纸', 'Archive paper', {
     surface: '#f7f2e8', sheet: '#fffdf8', mutedSurface: '#efe8dc', border: '#dcd4c7', text: '#27231e', ink: '#2f2a24', muted: '#7d7569',
-    primary: '#5b58d6', primarySoft: '#ecebfb', archiveFloor: '#dccdbb', archiveCard: '#fff7ed', archiveEdge: '#fff5e9', archiveIndex: '#e4d6c5', archiveTray: '#806447'
+    primary: '#5b58d6', primarySoft: '#ecebfb', archiveFloor: '#dccdbb', archiveCard: '#fff7ed', archiveEdge: '#fff5e9', archiveIndex: '#e4d6c5', archiveTray: '#806447', archiveNetworkNode: '#8d7c67'
   }),
   light('celadon', '青瓷', 'Celadon', {
     surface: '#eef1ec', sheet: '#fafcf9', mutedSurface: '#e1e7e1', border: '#cbd5cd', text: '#1f2826', ink: '#24302d', muted: '#6b7873',
-    primary: '#2f7d6d', primarySoft: '#dcece6', archiveFloor: '#c9d4cc', archiveCard: '#f6faf6', archiveEdge: '#f2f7f3', archiveIndex: '#d3ddd6', archiveTray: '#5d7a6d'
+    primary: '#2f7d6d', primarySoft: '#dcece6', archiveFloor: '#c9d4cc', archiveCard: '#f6faf6', archiveEdge: '#f2f7f3', archiveIndex: '#d3ddd6', archiveTray: '#5d7a6d', archiveNetworkNode: '#6c8a7c'
   }),
   light('cinnabar', '朱砂', 'Cinnabar', {
     surface: '#f5efe4', sheet: '#fffcf6', mutedSurface: '#ece3d4', border: '#dccfbd', text: '#2a2320', ink: '#2b211d', muted: '#7f7062',
-    primary: '#b8432f', primarySoft: '#f6e3db', archiveFloor: '#dccab3', archiveCard: '#fff6ec', archiveEdge: '#fdf2e6', archiveIndex: '#e6d4c0', archiveTray: '#86553e'
+    primary: '#b8432f', primarySoft: '#f6e3db', archiveFloor: '#dccab3', archiveCard: '#fff6ec', archiveEdge: '#fdf2e6', archiveIndex: '#e6d4c0', archiveTray: '#86553e', archiveNetworkNode: '#97705a'
   }),
   dark('archive-night', '夜档', 'Night archive', {
     surface: '#1b1916', sheet: '#24211d', mutedSurface: '#2c2823', border: '#3b362f', text: '#e4ddd1', ink: '#f1eadf', muted: '#999082',
-    primary: '#9693f5', primarySoft: '#2b2a46', archiveFloor: '#26221d', archiveCard: '#3a352e', archiveEdge: '#4b453c', archiveIndex: '#4a4339', archiveTray: '#0f0d0b'
+    primary: '#9693f5', primarySoft: '#2b2a46', archiveFloor: '#26221d', archiveCard: '#3a352e', archiveEdge: '#4b453c', archiveIndex: '#4a4339', archiveTray: '#0f0d0b', archiveNetworkNode: '#b5a994'
   }),
   dark('midnight', '深靛', 'Midnight indigo', {
     surface: '#11151d', sheet: '#191e29', mutedSurface: '#202634', border: '#30394b', text: '#d9dfec', ink: '#e9edf6', muted: '#858ea4',
-    primary: '#7fa6ff', primarySoft: '#1e2a46', archiveFloor: '#192030', archiveCard: '#272f43', archiveEdge: '#353f58', archiveIndex: '#323b51', archiveTray: '#090c13'
+    primary: '#7fa6ff', primarySoft: '#1e2a46', archiveFloor: '#192030', archiveCard: '#272f43', archiveEdge: '#353f58', archiveIndex: '#323b51', archiveTray: '#090c13', archiveNetworkNode: '#93a3c0'
   }),
   dark('espresso', '焦糖', 'Espresso', {
     surface: '#1a1510', sheet: '#241d16', mutedSurface: '#2c241b', border: '#3f3429', text: '#e9dece', ink: '#f4e9d7', muted: '#a29178',
-    primary: '#e6a24c', primarySoft: '#3a2b17', archiveFloor: '#271f17', archiveCard: '#3a2f23', archiveEdge: '#4b3d2e', archiveIndex: '#493c2c', archiveTray: '#100c08'
+    primary: '#e6a24c', primarySoft: '#3a2b17', archiveFloor: '#271f17', archiveCard: '#3a2f23', archiveEdge: '#4b3d2e', archiveIndex: '#493c2c', archiveTray: '#100c08', archiveNetworkNode: '#c2a785'
   })
 ]
 
@@ -83,7 +85,7 @@ const TOKENS: ReadonlyArray<[string, keyof ThemeColors]> = [
   ['--app-bg', 'surface'], ['--surface', 'surface'], ['--sheet', 'sheet'], ['--muted-surface', 'mutedSurface'],
   ['--border', 'border'], ['--text', 'text'], ['--ink', 'ink'], ['--on-ink', 'onInk'], ['--muted', 'muted'],
   ['--primary', 'primary'], ['--primary-soft', 'primarySoft'],
-  ['--theme-archive-floor', 'archiveFloor'], ['--theme-archive-card', 'archiveCard'], ['--theme-archive-edge', 'archiveEdge'], ['--theme-archive-index', 'archiveIndex'], ['--theme-archive-tray', 'archiveTray']
+  ['--theme-archive-floor', 'archiveFloor'], ['--theme-archive-card', 'archiveCard'], ['--theme-archive-edge', 'archiveEdge'], ['--theme-archive-index', 'archiveIndex'], ['--theme-archive-tray', 'archiveTray'], ['--theme-archive-network-node', 'archiveNetworkNode']
 ]
 
 export function findTheme(id: string | null | undefined): ThemeDefinition {
