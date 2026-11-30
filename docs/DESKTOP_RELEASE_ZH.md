@@ -26,7 +26,7 @@ runtime-file-times.mjs 只更新 staging runtime 時間戳，不改依賴、內�
 
 Windows CI 在单元测试与覆盖率之前串行准备 Electron，避免多个测试进程同时触发延迟下载。下载最多尝试 3 次；失败即停止，不重试测试、不放宽断言。安装包仍通过完整封装与安装验收。
 
-常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。工作流只接受 PR、tag push、手動；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
+常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。移植整合分支 `port/macos-arm64-full` 的 push 同時執行 Windows 完整版全量驗收與 Lite 獨立安裝驗收，兩者均採用開發驗證封裝；只有版本 tag 觸發公開發布。其餘分支沿用 PR、tag push、手動調度；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
 
 - PR／普通手動：checks 跑 lint、typecheck、deps、受影響單測＋必跑安全集；3 個 e2e runner 並行 build 並選受影響 spec，每個單 worker。全局改動仍全量。僅受影響模式容許空分片，tag 全量不容許。
 - 必需檢查仍叫 build，以 always() 等待 checks 與全部 e2e；只有兩者 success 才通過，取消／跳過／失敗均拒絕。publish 依賴此門檻及 e2e。回復調度須同步工作流與選擇器，不可僅移除依賴。
