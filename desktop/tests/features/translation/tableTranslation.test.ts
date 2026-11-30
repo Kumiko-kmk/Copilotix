@@ -11,7 +11,7 @@ import {
   type TableTranslationRequest,
   type TableTranslationResponse
 } from '@features/translation/contract/translationPlanProtocol'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
+import type { BlockMapping } from '@features/document/contract/blocks'
 
 function block(sourceIndex: number, markdown: string, mappingIds: string[] = []) {
   return { sourceIndex, markdown, mappingIds }

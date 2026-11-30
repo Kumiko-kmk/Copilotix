@@ -1,6 +1,6 @@
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
-import type { ReaderBlock } from '../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 
 type HeadingNode = { type: string; depth?: number; value?: string; children?: HeadingNode[] }
 const parser = unified().use(remarkParse)

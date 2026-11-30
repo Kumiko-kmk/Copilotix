@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
-import type { ReaderBlock } from '../../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 
 /** The reader's edit layer for one view. Editing starts on double click;
  * deletion, restoring and retranslation are in the right-click menus. Nothing appears on hover. */

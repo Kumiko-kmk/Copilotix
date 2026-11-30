@@ -5,7 +5,7 @@ import { FIGURE_INSIGHT_PROMPT_VERSION, figureInsightContentSchema, figureInsigh
   type FigureInsightDescriptor, type FigureInsightState, type FigureInsightSave } from '@features/insight/contract/figureInsight'
 import { buildFigureInsightMessages } from '@features/insight/core/figureInsightPrompt'
 import { FigureInsightService, type FigureInsightDependencies } from '../../../src/features/insight/main/figureInsightService'
-import { ChatProvider } from '../../../src/features/chat/main/chatProvider'
+import { ChatProvider } from '@platform/models/main/cloudProvider'
 import { providerKey } from '../../providerKeys'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2l1sAAAAASUVORK5CYII=', 'base64')

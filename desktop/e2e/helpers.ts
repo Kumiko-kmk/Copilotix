@@ -15,7 +15,7 @@ import { credentialServiceForRuntime, WindowsCredentialVault, type CredentialAcc
 import {
   MARKDOWN_MAPPING_ALGORITHM_VERSION,
   splitMarkdownBlocks
-} from '../src/features/parsing/core/markdownBlocks'
+} from '@features/document/core'
 
 /** Keep deterministic layout fixtures aligned with the compact browse IPC. */
 export async function mockSavedArchiveCatalog(app: Awaited<ReturnType<typeof launchElectron>>, page: Page,

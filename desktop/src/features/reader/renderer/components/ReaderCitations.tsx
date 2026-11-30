@@ -1,6 +1,6 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import type { ReaderBlock } from '../../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 import type { BlockSelection, ReaderAnnotationView } from '../../contract/readerTypes'
 import {
   buildCitationIndex,

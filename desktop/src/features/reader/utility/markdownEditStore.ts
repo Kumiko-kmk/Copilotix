@@ -1,9 +1,9 @@
 import { documentModels } from '@features/document/utility'
 import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
-import { type AlignedMarkdownBlock } from '@features/parsing/core'
-import { isIdentity, isPermutation, markdownEditRequestSchema, resolveMarkdownEdits, validOrder, type MarkdownEditEntry, type MarkdownEditRequest, type MarkdownEditsFile } from '../contract/markdownEdits'
-import { readMarkdownEditsFile, writeMarkdownEditsFile } from '../runtime/markdownEditsFile'
+import type { AlignedMarkdownBlock } from '@features/document/core'
+import { isIdentity, isPermutation, markdownEditRequestSchema, resolveMarkdownEdits, validOrder, type MarkdownEditEntry, type MarkdownEditRequest, type MarkdownEditsFile } from '@features/document/contract/markdownEdits'
+import { readMarkdownEditsFile, writeMarkdownEditsFile } from '@features/document/runtime'
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 

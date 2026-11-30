@@ -6,7 +6,7 @@ import type { PathPolicyPort } from '@platform/files/contract/pathPolicyPort'
 import { V2Database } from '@platform/database/utility/v2Database'
 import { SqliteRagRepository, type RagContentRevisionRecord } from './sqliteRagRepository'
 import { blockMappingSchema } from '@features/parsing/contract/blockSchemas'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
+import type { BlockMapping } from '@features/document/contract/blocks'
 import { structureAwareChunk, type StructureAwareChunkInput } from './structureAwareChunker'
 
 export interface RagContentIndexRequest {

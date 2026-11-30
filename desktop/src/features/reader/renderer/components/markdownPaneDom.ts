@@ -1,4 +1,4 @@
-import type { ReaderBlock } from '../../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 
 /** DOM, timing and comparison helpers of MarkdownPane. */
 

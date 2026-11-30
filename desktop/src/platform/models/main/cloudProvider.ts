@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { connectionFor, sharedModelRuntime } from './modelRuntime'
+import { connectionFor, sharedModelRuntime } from '../runtime/modelRuntime'
 import { MODEL_ENDPOINTS } from '../contract/models'
 import type { ModelProvider as PaperChatProvider, ProviderKey } from '../contract/models'
 import type { ModelUsage as ProviderTokenUsage } from '../contract/models'

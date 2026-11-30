@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CopilotixTask } from '@features/library/contract/documentTypes'
-import type { TranslationProviderId } from '@features/translation/contract/translationTypes'
+import type { TranslationProviderId } from '@features/document/contract/translation'
 import type { UsageAnalytics } from '../contract/settingsSchemas'
 
 interface StoredUsageAnalytics {

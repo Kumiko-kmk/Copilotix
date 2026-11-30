@@ -4,7 +4,7 @@ import type { ArtifactKind } from '../contract/artifacts'
 import type { TranslationBatchBlock, TranslationBatchCommit } from '@features/translation/contract/translationBatch'
 import type { CopilotixTask, TaskStatus } from '../contract/documentTypes'
 import type { ReplaceReaderAnnotationsRequest } from '@features/reader/contract/readerTypes'
-import type { TranslationBlockRecord, TranslationProviderId } from '@features/translation/contract/translationTypes'
+import type { TranslationBlockRecord, TranslationProviderId } from '@features/document/contract/translation'
 import { resolveLexicalWithinRoot } from '@platform/files/runtime/pathPolicy'
 import { V2Database } from '@platform/database/utility/v2Database'
 

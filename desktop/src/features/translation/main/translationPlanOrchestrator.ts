@@ -18,7 +18,7 @@ import {
 } from '../contract/translationPlanProtocol'
 import type { CredentialName } from '@features/settings/contract/settingsTypes'
 import type { CopilotixTask } from '@features/library/contract/documentTypes'
-import type { TranslationProviderId } from '../contract/translationTypes'
+import type { TranslationProviderId } from '@features/document/contract/translation'
 import type { PathPolicyPort } from '@platform/files/contract/pathPolicyPort'
 import type { TaskComputePort } from '@features/library/contract/taskCompute'
 import type { TranslationProvider } from './providers'

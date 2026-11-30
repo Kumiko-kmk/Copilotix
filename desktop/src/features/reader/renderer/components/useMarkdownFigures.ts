@@ -1,6 +1,6 @@
 import React from 'react'
-import type { ReaderBlock } from '../../core/readerDocument'
-import { figureAssetName, markdownAssetSources, type ReaderFigureGroup } from '../../core/readerFigureGroups'
+import type { ReaderBlock } from '@features/document/core'
+import { figureAssetName, markdownAssetSources, type ReaderFigureGroup } from '@features/document/core'
 import { figureMosaic, type FigureMosaic } from '../readerFigureMosaic'
 import type { FigureRenderState } from './ReaderFigureSnapshot'
 

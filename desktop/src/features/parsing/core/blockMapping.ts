@@ -1,4 +1,4 @@
-import type { BlockBox, BlockMapping } from '../contract/blocks'
+import type { BlockBox, BlockMapping } from '@features/document/contract/blocks'
 
 interface LayoutBlock {
   bbox?: unknown

@@ -1,7 +1,7 @@
 import { sharedModelRuntime } from '@platform/models/runtime/modelRuntime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@features/settings/contract/defaultSettings'
-import { abortable, ChatProvider, type ChatFetcher } from '../../../src/features/chat/main/chatProvider'
+import { abortable, ChatProvider, type ChatFetcher } from '@platform/models/main/cloudProvider'
 
 const encoder = new TextEncoder()
 const packet = (text: string): string => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`

@@ -46,7 +46,7 @@ export async function renderArchiveCover(paper: ArchivePaper, data: DocumentDeta
     return { canvas: drawTextPage(profile.title ?? paper.displayName, profile.translatedAbstract ?? profile.abstract).canvas, kind: 'single', fingerprint: source.fingerprint }
   }
   const [{ buildReaderFigureGeometries }, { loadFigureArtifacts }] = await Promise.all([
-    import('@features/reader/core'), import('@features/reader/renderer')
+    import('@features/document/core'), import('@features/reader/renderer')
   ])
   signal.throwIfAborted()
   // Every hint counts, whatever its status: the crop pipeline exports only complete groups, so a

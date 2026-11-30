@@ -4,8 +4,8 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import remarkStringify from 'remark-stringify'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
-import type { AlignedMarkdownBlock } from '@features/parsing/core'
+import type { BlockMapping } from '@features/document/contract/blocks'
+import type { AlignedMarkdownBlock } from '@features/document/core'
 import { splitMarkdownMath } from '@platform/markdown/core/mathDelimiters'
 import {
   TABLE_TRANSLATION_PROTOCOL,

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { boundedId } from '@platform/ipc/contract/validation'
-import type { TranslatedMarkdownBlock } from './translationTypes'
+import type { TranslatedMarkdownBlock } from '@features/document/contract/translation'
 
 /** IPC schemas for translation providers and translated blocks. */
 

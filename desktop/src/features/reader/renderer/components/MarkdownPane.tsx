@@ -1,6 +1,6 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import type { ReaderBlock } from '../../core/readerDocument'
+import type { ReaderBlock } from '@features/document/core'
 import {
   applyReaderAnnotationOperation,
   resolveReaderAnnotation
@@ -32,7 +32,7 @@ import { NO_READY_FIGURES, NO_NOTES, NO_MOSAICS, MarkdownBlockView } from './Mar
 export type { ReaderFigureChat } from './MarkdownBlockView'
 
 /** Right-click menu on a paragraph, page header or figure; the reader decides the items. */
-import { type ReaderFigureGroup } from '../../core/readerFigureGroups'
+import { type ReaderFigureGroup } from '@features/document/core'
 import { recordReaderDuration } from '../readerPerformance'
 import { SYNC_READING_LINE, clampFraction, trackScrollIntent, type ScrollIntent, type ScrollSyncChannel } from '../readerScrollSync'
 import { readerReferenceSections } from '../readerReferenceSections'

@@ -1,6 +1,6 @@
 import { renderToString } from 'katex'
 import { parseFragment } from 'parse5'
-import { parseMarkdownAst } from '@features/parsing/core'
+import { parseMarkdownAst } from '@features/document/core'
 import { splitMarkdownMath } from '@platform/markdown/core/mathDelimiters'
 
 interface MarkdownNode { type: string; value?: string; children?: MarkdownNode[] }

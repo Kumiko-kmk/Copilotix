@@ -18,10 +18,6 @@ Edit this architectural diagram preserving its overall layout, typography and pa
 
 Create a precise beautifully composed technical infographic for Copilotix architecture documentation, landscape 16:9 high resolution. Warm ivory, charcoal fine typography and outlines, muted sage and cobalt, subtle soft shadows, generous whitespace. All user text Simplified Chinese; preserve exact technical names. Title '一份文档，多种视图'. Left-to-right dataflow with actual arrows, not decorative artwork. Left input stack labeled '解析产物' containing small labeled cards 'Markdown', '映射', '版面'; arrow labeled '内容哈希 + 算法版本' to central-left panel 'DocumentBase' with three intelligible rows '块 ID', '阅读顺序', '图表关系', and a small cache file beneath 'model/base.v1.json'. Show a branch from two upper layer cards labeled '译文版本' and '编辑版本' feeding a central-right stacked panel labeled 'DocumentSnapshot'. Main arrow DocumentBase to DocumentSnapshot. From snapshot fan out into five equally sized application tabs on right '阅读', '翻译', '问答', '导出', '档案'. Bottom band: a compact pinpoint icon with label 'DocumentAnchor' and small attached chips '来源版本' and '块 ID'; link this with a subtle line to the base identity. In a lower separated strip, show a small reparse path: '重新解析' -> a match gate '唯一匹配' -> '关联内容'; gate also branches down to a small preserved tray '未匹配内容保留' with caption '歧义不猜测'. Small authentic document details: paragraph cards, formula, merged table, multipanel scientific figure, edit highlight. Every visual detail should support the data model. No loose books, plants, generic AI glow, unnecessary decorative connectivity or paragraphs. Do not depict edits as overwriting original source, and do not imply full-library migration. Show differences in versions using colored small chips. Informative, elegant, accessible at README width.
 
-### 校对编辑提示词
-
-undefined
-
 ## architecture-models.png
 
 ### 生成提示词

@@ -1,4 +1,4 @@
-import type { ActiveTranslationProviderId, TranslationProviderId } from './translationTypes'
+import type { ActiveTranslationProviderId, TranslationProviderId } from '@features/document/contract/translation'
 
 export const TRANSLATION_PROVIDER_IDS = ['qwen', 'deepseek', 'codex'] as const satisfies readonly ActiveTranslationProviderId[]
 export const HISTORICAL_TRANSLATION_PROVIDER_IDS = ['qwen', 'deepseek', 'bing', 'transmart', 'codex'] as const

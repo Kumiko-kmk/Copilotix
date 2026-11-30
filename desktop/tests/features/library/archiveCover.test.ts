@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DocumentDetails } from '@features/library/contract/documentSchemas'
-import type { ReaderFigureGeometry } from '@features/reader/core'
+import type { ReaderFigureGeometry } from '@features/document/core'
 import type { ArchivePaper } from '../../../src/features/library/renderer/archive/archiveShelves'
 
 const mocked = vi.hoisted(() => ({ coverSource: vi.fn(), build: vi.fn(), ensure: vi.fn(), page: { width: 0, height: 0 } }))
@@ -9,7 +9,10 @@ vi.mock('../../../src/features/library/renderer/archive/detailPage', () => ({
   drawTextPage: () => ({ canvas: { width: 700, height: 1000 }, pages: null })
 }))
 vi.mock('../../../src/features/library/renderer/archive/archiveBrowseData', () => ({ archivePaperRevision: () => 'rev', loadArchiveDocument: vi.fn() }))
-vi.mock('@features/reader/core', () => ({ buildReaderFigureGeometries: mocked.build }))
+vi.mock('@features/document/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@features/document/core')>(),
+  buildReaderFigureGeometries: mocked.build
+}))
 vi.mock('@features/reader/renderer', () => ({ loadFigureArtifacts: async () => ({ ensureFigureArtifacts: mocked.ensure }) }))
 import { renderArchiveCover } from '../../../src/features/library/renderer/archive/archiveCover'
 

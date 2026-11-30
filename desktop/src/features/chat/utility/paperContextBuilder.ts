@@ -7,7 +7,7 @@ import { ragWireByteLength } from '../contract/ragSchemas'
 import type { SqliteRagRepository } from './sqliteRagRepository'
 import { paperSelectionText } from '@features/reader/core'
 import { captionFigureKey, mentionsFigure } from '../contract/figureMentions'
-import type { MarkdownEditsFile } from '@features/reader/contract/markdownEdits'
+import type { MarkdownEditsFile } from '@features/document/contract/markdownEdits'
 
 export class PaperContextError extends Error {
   constructor(readonly code: string, message: string, readonly retryable = false) { super(message) }

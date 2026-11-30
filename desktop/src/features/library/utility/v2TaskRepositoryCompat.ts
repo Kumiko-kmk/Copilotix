@@ -7,7 +7,7 @@ import type { PathPolicyPort } from '@platform/files/contract/pathPolicyPort'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
 import type { CopilotixTask } from '../contract/documentTypes'
 import type { ReaderAnnotation, ReplaceReaderAnnotationsRequest } from '@features/reader/contract/readerTypes'
-import type { TranslationBlockRecord } from '@features/translation/contract/translationTypes'
+import type { TranslationBlockRecord } from '@features/document/contract/translation'
 import {
   documentAnnotationSchema,
   mutateReaderAnnotationsRequestSchema,

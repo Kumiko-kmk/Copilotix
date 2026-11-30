@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildBlockMappings } from '@features/parsing/core/blockMapping'
-import { alignMarkdownBlocks } from '@features/parsing/core/markdownBlocks'
-import type { BlockMapping } from '@features/parsing/contract/blocks'
+import { alignMarkdownBlocks } from '@features/document/core'
+import type { BlockMapping } from '@features/document/contract/blocks'
 
 function mapping(id: string, order: number, sourceText: string, type = 'text'): BlockMapping {
   return {
