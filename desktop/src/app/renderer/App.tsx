@@ -8,6 +8,7 @@ import { AppstoreOutlined, FileAddOutlined, GithubOutlined, ReadOutlined, Settin
 import type { DocumentSummary } from '@features/library/contract/documentSchemas'
 import EdgeDock from './EdgeDock'
 import WindowControls from './WindowControls'
+import { isMacDesktop } from './desktopPlatform'
 import { useAppData } from './useAppData'
 import { useGuardedViews } from './useGuardedViews'
 import { DecoratedHomePage, TutorialPage, type DocumentListCache, loadLibraryCategories, requestLibraryFocus, ACTIVE_STATUSES } from '@features/library/renderer'
@@ -62,7 +63,7 @@ export default function App(): React.JSX.Element {
   return (
     <div className="app-shell">
       {view.name === 'new' ? null : <div className="titlebar-brand" aria-hidden="true">COPILOTIX</div>}
-      <EdgeDock label="展开主导航" persistent={<WindowControls />}>
+      <EdgeDock label="展开主导航" persistent={isMacDesktop ? null : <WindowControls />}>
         <nav className="top-navigation" aria-label="主导航">
           <NavigationButton active={view.name === 'new'} icon={<FileAddOutlined />} label="新解析" onClick={() => requestViewChange({ name: 'new' })} />
           <NavigationButton active={view.name === 'library'} icon={<AppstoreOutlined />} label="文库" onClick={() => requestViewChange({ name: 'library' })} />

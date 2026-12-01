@@ -13,6 +13,7 @@ async function controls(page: Page) {
   }))).toBe(true)
 }
 test('window controls stay visible and clickable across pages, maximize and modal overlays', async () => {
+  test.skip(process.platform === 'darwin', 'macOS uses native window controls')
   const workspace = await createE2EWorkspace()
   const id = await seedReaderTask(workspace)
   const app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
@@ -35,5 +36,36 @@ test('window controls stay visible and clickable across pages, maximize and moda
     await expect(page.getByRole('dialog')).toBeVisible()
     await controls(page)
     await page.screenshot({ path: join(__dirname, '../../..', 'investigation/codex-live/window-controls-modal.png') })
+  } finally { await app.close(); await workspace.cleanup() }
+})
+
+test('macOS keeps the primary window available from the Dock and closes reader windows', async () => {
+  test.skip(process.platform !== 'darwin', 'requires native macOS windows and application menu')
+  const workspace = await createE2EWorkspace()
+  const id = await seedReaderTask(workspace)
+  const app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
+  try {
+    const page = await app.firstWindow()
+    await expect(page.locator('.app-shell')).toBeVisible()
+    await expect(page.getByRole('group', { name: '窗口控制' })).toHaveCount(0)
+    const roles = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.items.flatMap(item => item.submenu?.items.map(child => child.role) ?? []) ?? [])
+    expect(roles).toEqual(expect.arrayContaining(['quit', 'close', 'copy', 'paste', 'togglefullscreen']))
+    const readerOpened = app.waitForEvent('window')
+    await page.evaluate(documentId => window.copilotix.openDocumentWindow(documentId), id)
+    const reader = await readerOpened
+    expect(await reader.evaluate(() => window.copilotix.initialDocument())).toBe(id)
+    const readerClosed = reader.waitForEvent('close')
+    const readerWindow = await app.browserWindow(reader)
+    await readerWindow.evaluate(win => win.close())
+    await readerClosed
+    const hidden = await app.evaluate(({ BrowserWindow }) => {
+      const [main] = BrowserWindow.getAllWindows()
+      main.close()
+      return !main.isDestroyed() && !main.isVisible()
+    })
+    expect(hidden).toBe(true)
+    await app.evaluate(({ app: electronApp }) => { electronApp.emit('activate') })
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())).toBe(true)
   } finally { await app.close(); await workspace.cleanup() }
 })
