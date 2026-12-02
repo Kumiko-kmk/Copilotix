@@ -30,3 +30,5 @@
 - 真實驗證（2026-10-22，經使用者同意，只建一條）：Zotero 9.0.6，`saveItems`、`saveAttachment` 均回 201；唯讀副本確認建出條目 `DKX43E9P`「Copilotix 连接器测试（可删除）」，含子筆記、PDF 附件 `M25DX55D`，位於「我的文獻庫」根目錄。該測試條目須由使用者在 Zotero 手動刪除。
 - 本機 API 只讀（GET）；`/connector/import` 接受 RIS／BibTeX，連接器可用，故未做 RIS 退路。
 - 測試：`zoteroBridge.test.ts` 的 export 段覆蓋連回原條目的筆記與 HTML 轉義、跳過已導出／`repeat`、新條目＋PDF、PDF 失敗半完成的記錄、連接器請求頭與 Zotero 未開的報錯。
+
+macOS 從 `~/Library/Application Support/Zotero/profiles.ini` 找預設 profile，讀取其中的 `prefs.js`。沒有自訂資料目錄時使用 `~/Zotero`。

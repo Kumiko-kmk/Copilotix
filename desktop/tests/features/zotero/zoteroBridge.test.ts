@@ -110,8 +110,8 @@ describe('Zotero catalog', () => {
     await expect(readLocalApiSnapshot(profile, refused)).rejects.toThrow('Zotero 未运行')
   })
 
-  it('finds the data folder from the default profile prefs', async () => {
-    const profiles = join(root, 'AppData', 'Zotero', 'Zotero')
+  it.each(['win32', 'darwin'] as const)('finds the data folder from the default %s profile prefs', async platform => {
+    const profiles = platform === 'darwin' ? join(root, 'Library', 'Application Support', 'Zotero') : join(root, 'AppData', 'Zotero', 'Zotero')
     await mkdir(join(profiles, 'Profiles', 'abc.default'), { recursive: true })
     await writeFile(join(profiles, 'profiles.ini'), '[Profile0]\nName=default\nIsRelative=1\nPath=Profiles/abc.default\nDefault=1\n')
     await writeFile(join(profiles, 'Profiles', 'abc.default', 'prefs.js'), [
@@ -119,8 +119,8 @@ describe('Zotero catalog', () => {
       'user_pref("extensions.zotero.useDataDir", true);',
       'user_pref("extensions.zotero.httpServer.port", 23120);'
     ].join('\n'))
-    expect(await locateZoteroProfile({ appData: join(root, 'AppData'), home: root })).toEqual({ dataDir: 'D:\\Library\\Zotero', baseAttachmentPath: null, port: 23120 })
-    expect((await locateZoteroProfile({ appData: join(root, 'missing'), home: root })).dataDir).toBe(join(root, 'Zotero'))
+    expect(await locateZoteroProfile({ platform, appData: join(root, 'AppData'), home: root })).toEqual({ dataDir: 'D:\\Library\\Zotero', baseAttachmentPath: null, port: 23120 })
+    expect((await locateZoteroProfile({ platform: 'win32', appData: join(root, 'missing'), home: root })).dataDir).toBe(join(root, 'Zotero'))
   })
 })
 

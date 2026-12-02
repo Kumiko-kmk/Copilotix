@@ -16,10 +16,13 @@ const DEFAULT_PORT = 23119
  * Finds the Zotero data folder the same way Zotero does: the profile's prefs.js may point
  * `extensions.zotero.dataDir` elsewhere, otherwise it is ~/Zotero.
  */
-export async function locateZoteroProfile(env: { appData?: string; home?: string } = {}): Promise<ZoteroProfile> {
+export async function locateZoteroProfile(env: { appData?: string; home?: string; platform?: NodeJS.Platform } = {}): Promise<ZoteroProfile> {
   const home = env.home ?? homedir()
   const appData = env.appData ?? process.env.APPDATA ?? join(home, 'AppData', 'Roaming')
-  const prefs = await readProfilePrefs(join(appData, 'Zotero', 'Zotero'))
+  const profilesRoot = (env.platform ?? process.platform) === 'darwin'
+    ? join(home, 'Library', 'Application Support', 'Zotero')
+    : join(appData, 'Zotero', 'Zotero')
+  const prefs = await readProfilePrefs(profilesRoot)
   const useDataDir = prefs.get('extensions.zotero.useDataDir') === true
   const dataDir = useDataDir && typeof prefs.get('extensions.zotero.dataDir') === 'string'
     ? prefs.get('extensions.zotero.dataDir') as string
