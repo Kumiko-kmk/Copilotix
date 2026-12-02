@@ -31,3 +31,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: desktop/dist-macos-*/artifacts/*
+      - name: Exercise platform integrations and storage
+        run: >
+          pnpm --dir desktop exec vitest run
+          tests/platform/codexRuntime.test.ts tests/platform/credentialVault.test.ts
+          tests/features/zotero/zoteroBridge.test.ts tests/features/library/libraryMaintenance.test.ts
+          tests/features/library/archiveInstanceUploads.test.ts
+      - name: Exercise native menus, reader windows and Dock activation
+        run: pnpm --dir desktop exec playwright test window-controls.spec.ts --grep 'macOS keeps' --workers=1 --forbid-only
