@@ -120,7 +120,13 @@ export async function verifyMacDistribution(output, manifest) {
       throw new Error('Packaged smoke failed: ' + JSON.stringify(result))
     }
     // Launch a writable copy as a user would after dragging it to Applications.
-    await verifyWindow(join(stage, appName), temp, transport)
+    // Normal startup resolves the user's Documents folder and system Keychain.
+    // Exercise that path only in the hosted runner's disposable account.
+    if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
+      await verifyWindow(join(stage, appName), temp, transport)
+    } else {
+      console.log('Packaged GUI verification requires the disposable GitHub-hosted macOS runner.')
+    }
   } finally {
     await run('hdiutil', ['detach', mount])
   }
