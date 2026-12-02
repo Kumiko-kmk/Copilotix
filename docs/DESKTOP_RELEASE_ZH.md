@@ -91,3 +91,9 @@ appId、四 bundle、單實例與 userData 保持兼容。只裝當前使用者�
 升級／靜默卸載預設保留資料與憑據；清資料須向導明確選擇＋Main 第二次原生確認，獨立 Utility 驗 token／唯讀清單／固定 userData 邊界。清理程序只用單實例鎖確認沒有實例運行，隨後釋放並改以臨時 userData 運行，不得持有或改寫待刪目錄；token 比對資料庫與 -wal 內容，-shm 不含資料故不比（只讀打開 WAL 資料庫也會動到 -shm／-wal 日期）。junction／漂移拒絕，保護來源 PDF、共享檔、外部備份。新儲存／憑據／原生資源同步打包與卸載清單；退出／備份／維護先等聊天取消落盤，文庫遷移包含 chat。自動更新、MSIX／Store、其他平台尚未接入。
 
 自有代碼 MIT，不覆蓋第三方及歷史許可。打包匯總第三方（含開發依賴）並保留 Electron 聲明，放 resources/licenses；缺文本如實列出。使用者操作見 [安裝指南](WINDOWS_INSTALLATION_ZH.md)、[文庫恢復](LIBRARY_MANAGEMENT_ZH.md)。
+
+## macOS Apple Silicon 完整版开发构建
+
+在 ARM64 Mac 安装上述固定版本的 Node 和 pnpm，运行 `pnpm install --frozen-lockfile`、`pnpm desktop:build` 和 `node desktop/scripts/package-macos.mjs`。每次构建写入独立的 `desktop/dist-macos-*/artifacts/`。ZIP 保留 .app 的可执行权限、资源和符号链接。DMG 提供拖入 Applications 的安装入口。用 `shasum -a 256 -c SHA256SUMS.txt` 校验下载文件。
+
+macOS CI 在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。

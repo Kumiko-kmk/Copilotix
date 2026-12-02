@@ -1,0 +1,130 @@
+import { execFile, spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import { verifyDesktopFuses } from './electron-fuses.mjs'
+import { PACKAGED_SMOKE_ARG, validatePackagedSmokeOutput } from '../src/app/contract/packagedSmoke.mjs'
+
+const run = promisify(execFile)
+const executable = app => join(app, 'Contents/MacOS/Copilotix')
+
+async function verifyApp(app) {
+  await run('codesign', ['--verify', '--deep', '--strict', app])
+  const signature = await run('codesign', ['-dv', '--verbose=4', app])
+  if (!signature.stderr.includes('Signature=adhoc')) throw new Error('Expected an ad-hoc application signature')
+  await run('lipo', ['-verify_arch', 'arm64', executable(app)])
+  await verifyDesktopFuses(app)
+  const resources = join(app, 'Contents/Resources')
+  const unpacked = join(resources, 'app.asar.unpacked')
+  await access(join(unpacked, 'out/utility/index.js'))
+  await access(join(resources, 'tutorial/Attention Is All You Need.pdf'))
+  await access(join(resources, 'licenses/THIRD_PARTY_LICENSES.txt'))
+  const native = join(unpacked, 'node_modules/@napi-rs/keyring-darwin-arm64')
+  const addon = (await readdir(native)).find(file => file.endsWith('.node'))
+  if (!addon) throw new Error('Missing packaged macOS Keychain addon')
+  await run('lipo', ['-verify_arch', 'arm64', join(native, addon)])
+  createRequire(import.meta.url)(join(native, addon))
+}
+
+async function verifyWindow(app, temp, output) {
+  const profile = join(temp, 'profile')
+  await mkdir(profile)
+  const child = spawn(executable(app), ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
+    env: { ...process.env, NODE_ENV: 'test', COPILOTIX_E2E_USER_DATA: profile },
+    stdio: ['ignore', 'inherit', 'inherit']
+  })
+  let socket
+  try {
+    const deadline = Date.now() + 60_000
+    let target
+    while (Date.now() < deadline && child.exitCode === null) {
+      try {
+        const port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid CDP port')
+        const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list', {signal: AbortSignal.timeout(2000)})).json()
+        target = targets.find(page => page.type === 'page' && page.url.startsWith('file:'))
+        if (target) break
+      } catch (error) { if (Date.now() >= deadline) throw error }
+      await delay(250)
+    }
+    if (!target) throw new Error('Packaged renderer did not start')
+    socket = new WebSocket(target.webSocketDebuggerUrl)
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true })
+      socket.addEventListener('error', reject, { once: true })
+    })
+    let id = 0
+    async function send(method, params) {
+      const request = ++id
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(method + ' timed out')), 5000)
+        const receive = event => {
+          const message = JSON.parse(event.data)
+          if (message.id !== request) return
+          clearTimeout(timer)
+          socket.removeEventListener('message', receive)
+          if (message.error) reject(new Error(message.error.message))
+          else resolve(message.result)
+        }
+        socket.addEventListener('message', receive)
+        socket.send(JSON.stringify({ id: request, method, params }))
+      })
+    }
+    while (Date.now() < deadline) {
+      const result = await send('Runtime.evaluate', {
+        expression: "Boolean(document.querySelector('.tutorial-page')?.checkVisibility() && typeof window.copilotix?.getSettings === 'function')",
+        returnByValue: true
+      })
+      if (result.result.value) {
+        const image = await send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, 'packaged-home.png'), Buffer.from(image.data, 'base64'))
+        return
+      }
+      await delay(250)
+    }
+    throw new Error('Packaged tutorial or preload bridge did not initialize')
+  } finally {
+    socket?.close()
+    child.kill()
+  }
+}
+
+export async function verifyMacDistribution(output, manifest) {
+  const appName = 'Copilotix.app'
+  const app = join(output, 'mac-arm64', appName)
+  const temp = await mkdtemp(join(tmpdir(), 'copilotix-mac-'))
+  const transport = join(output, 'artifacts')
+  await mkdir(transport)
+  await verifyApp(app)
+  const name = 'Copilotix-' + manifest.version + '-macOS-arm64'
+  const archive = join(transport, name + '.app.zip')
+  const dmg = join(transport, name + '.dmg')
+  await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, archive])
+  const stage = join(temp, 'disk')
+  await mkdir(stage)
+  await run('ditto', ['-x', '-k', archive, stage])
+  await symlink('/Applications', join(stage, 'Applications'))
+  await run('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'UDZO', dmg])
+  await run('hdiutil', ['verify', dmg])
+  const mount = join(temp, 'mounted')
+  await mkdir(mount)
+  await run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg])
+  try {
+    const mounted = join(mount, appName)
+    await verifyApp(mounted)
+    const result = await run(executable(mounted), [PACKAGED_SMOKE_ARG], { timeout: 60_000 })
+    if (!validatePackagedSmokeOutput(result, { appVersion: manifest.version, electronVersion: manifest.devDependencies.electron })) {
+      throw new Error('Packaged smoke failed: ' + JSON.stringify(result))
+    }
+    // Launch a writable copy as a user would after dragging it to Applications.
+    await verifyWindow(join(stage, appName), temp, transport)
+  } finally {
+    await run('hdiutil', ['detach', mount])
+  }
+  const checksums = await run('shasum', ['-a', '256', name + '.app.zip', name + '.dmg'], { cwd: transport })
+  await writeFile(join(transport, 'SHA256SUMS.txt'), checksums.stdout)
+  console.log(transport)
+}
