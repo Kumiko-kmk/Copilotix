@@ -3,6 +3,7 @@ import { constants, createReadStream } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, statfs, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { DEFAULT_CODEX_SETTINGS } from '@platform/codex/contract/codex'
 import { z } from 'zod'
 import type { LibraryRequest, LibraryResult } from '../contract/librarySchemas'
 import type { V2Database } from '@platform/database/utility/v2Database'
@@ -123,6 +124,7 @@ async function createBackup(database: V2Database, documents: DocumentRow[], pare
     for (const { key } of keys) if (/credential|token|api.?key|password|secret/iu.test(key)) {
       snapshot.prepare('DELETE FROM settings WHERE key=?').run(key)
     }
+    snapshot.exec("UPDATE settings SET value=json_set(value,'$.executable','') WHERE key='codex'")
     // Rebuild pages so removed legacy secrets cannot remain in SQLite free space.
     snapshot.exec('VACUUM')
   } finally { snapshot.close() }
@@ -177,15 +179,16 @@ export async function verifyBackup(directory: string, signal?: AbortSignal): Pro
   const manifestPath = await safeFile(root, 'manifest.json')
   if ((await lstat(manifestPath)).size > 64 * 1024 * 1024) throw new Error('备份清单过大。')
   const manifest = manifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
-  if (new Set(manifest.documents).size !== manifest.documents.length) throw new Error('备份文档标识重复。')
+  const documentIds = new Set(manifest.documents)
+  if (new Set(manifest.documents.map((id) => id.toLowerCase())).size !== manifest.documents.length) throw new Error('备份文档标识重复。')
   const seen = new Set<string>()
   for (const item of manifest.files) {
     validateRelativePath(item.path)
     const key = item.path.toLowerCase()
     if (seen.has(key)) throw new Error('备份文件路径重复。')
     seen.add(key)
-    if (item.path !== 'library.sqlite3' &&
-      !manifest.documents.some((id) => item.path.startsWith('documents/' + id + '/'))) throw new Error('备份文件不属于文档库。')
+    const [rootName, documentId, fileName] = item.path.split('/', 3)
+    if (item.path !== 'library.sqlite3' && (rootName !== 'documents' || !documentId || !documentIds.has(documentId) || !fileName)) throw new Error('备份文件不属于文档库。')
     const file = await safeFile(root, item.path)
     const actual = await fingerprint(file, signal)
     if (actual.bytes !== item.bytes || actual.sha256 !== item.sha256) throw new Error('备份文件校验失败：' + item.path)
@@ -236,9 +239,13 @@ function replaceDatabaseContents(database: V2Database, source: string, ids: stri
   db.exec('PRAGMA foreign_keys=OFF')
   try {
     database.transaction(() => {
+      const local = db.prepare("SELECT json_extract(value,'$.executable') AS executable FROM main.settings WHERE key='codex'").get()
       for (const name of tables) db.exec('DELETE FROM main."' + name + '"')
       for (const name of tables) db.exec('INSERT INTO main."' + name + '" SELECT * FROM library_restore."' + name + '"')
       for (const id of ids) db.prepare('UPDATE documents SET storage_path=? WHERE id=?').run(join(target, id), id)
+      const executable = typeof local?.executable === 'string' ? local.executable : ''
+      if (executable) db.prepare("INSERT OR IGNORE INTO main.settings(key,value) VALUES('codex',?)").run(JSON.stringify(DEFAULT_CODEX_SETTINGS))
+      db.prepare("UPDATE main.settings SET value=json_set(value,'$.executable',?) WHERE key='codex'").run(executable)
       saveOutputRoot(db, outputRoot)
       if (db.prepare('PRAGMA main.foreign_key_check').all().length) throw new Error('恢复后的数据关联校验失败。')
     })
