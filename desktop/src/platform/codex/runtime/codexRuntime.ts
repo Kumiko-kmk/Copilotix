@@ -1,4 +1,6 @@
-import { access, mkdir, readFile, writeFile, rename } from 'node:fs/promises'
+import { access, stat, mkdir, readFile, writeFile, rename } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, delimiter, isAbsolute } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -61,17 +63,28 @@ export interface CodexGeneration {
 type Ready = { connection: CodexConnection; status: CodexStatus; config: Record<string, unknown> }
 
 export async function findCodexExecutable(explicit: string): Promise<string> {
-  const candidates = explicit ? [explicit] : (process.env.PATH ?? '').split(delimiter).flatMap(directory => [
+  const mac = process.platform === 'darwin'
+  const directories = (process.env.PATH ?? '').split(delimiter).filter(directory => isAbsolute(directory))
+  if (mac) directories.push('/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local/bin'),
+    '/Applications/Codex.app/Contents/Resources', join(homedir(), 'Applications/Codex.app/Contents/Resources'))
+  const candidates = explicit ? [explicit] : directories.flatMap(directory => mac ? [
+    join(directory, '../lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex'),
+    join(directory, '../lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex'),
+    join(directory, 'codex')
+  ] : [
     join(directory, 'codex.exe'),
     join(directory, 'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'),
     join(directory, 'node_modules/@openai/codex/vendor/x86_64-pc-windows-msvc/codex/codex.exe')
   ])
-  if (!explicit && process.env.LOCALAPPDATA) candidates.push(join(process.env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin/codex.exe'))
+  if (!mac && !explicit && process.env.LOCALAPPDATA) candidates.push(join(process.env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin/codex.exe'))
   for (const candidate of candidates) {
-    if (!isAbsolute(candidate) || !candidate.toLowerCase().endsWith('.exe')) continue
-    try { await access(candidate); return candidate } catch { /* Try the next installation. */ }
+    if (!isAbsolute(candidate) || (!mac && !candidate.toLowerCase().endsWith('.exe'))) continue
+    try {
+      await access(candidate, mac ? constants.X_OK : constants.F_OK)
+      if ((await stat(candidate)).isFile()) return candidate
+    } catch { /* Try the next installation. */ }
   }
-  throw new Error('未找到 Codex；请安装 Codex CLI 或选择 codex.exe')
+  throw new Error(`未找到 Codex；请安装 Codex CLI 或选择 ${mac ? 'codex' : 'codex.exe'}`)
 }
 
 export const CODEX_BACKGROUND_CONCURRENCY = 8

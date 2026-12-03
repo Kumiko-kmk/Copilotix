@@ -30,6 +30,16 @@ describe('native credential isolation for E2E', () => {
     expect(credentialServiceForRuntime(options)).toBe(CREDENTIAL_SERVICE)
   })
 
+  it('propagates credential-store access failures from reads and presence checks', async () => {
+    const denied = new Error('Credential store access denied')
+    const vault = new WindowsCredentialVault('test-read-failure')
+    const fail = () => { throw denied }
+    vi.mocked(Entry).mockImplementationOnce(fail)
+    await expect(vault.get('qwen-api-key')).rejects.toBe(denied)
+    vi.mocked(Entry).mockImplementationOnce(fail)
+    await expect(vault.has('qwen-api-key')).rejects.toBe(denied)
+  })
+
   it('keeps writes and cleanup separate from the user and other test workspaces', async () => {
     const service = (e2eUserData: string) => credentialServiceForRuntime({ isPackaged: false, nodeEnv: 'test', e2eUserData })
     const user = new WindowsCredentialVault()

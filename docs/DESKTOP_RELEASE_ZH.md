@@ -26,7 +26,7 @@ runtime-file-times.mjs 只更新 staging runtime 時間戳，不改依賴、內�
 
 Windows CI 在单元测试与覆盖率之前串行准备 Electron，避免多个测试进程同时触发延迟下载。下载最多尝试 3 次；失败即停止，不重试测试、不放宽断言。安装包仍通过完整封装与安装验收。
 
-常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。工作流只接受 PR、tag push、手動；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
+常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。移植整合分支 `port/macos-arm64-full` 的 push 同時執行 Windows 完整版全量驗收與 Lite 獨立安裝驗收，兩者均採用開發驗證封裝；只有版本 tag 觸發公開發布。其餘分支沿用 PR、tag push、手動調度；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
 
 - PR／普通手動：checks 跑 lint、typecheck、deps、受影響單測＋必跑安全集；3 個 e2e runner 並行 build 並選受影響 spec，每個單 worker。全局改動仍全量。僅受影響模式容許空分片，tag 全量不容許。
 - 必需檢查仍叫 build，以 always() 等待 checks 與全部 e2e；只有兩者 success 才通過，取消／跳過／失敗均拒絕。publish 依賴此門檻及 e2e。回復調度須同步工作流與選擇器，不可僅移除依賴。
@@ -91,3 +91,9 @@ appId、四 bundle、單實例與 userData 保持兼容。只裝當前使用者�
 升級／靜默卸載預設保留資料與憑據；清資料須向導明確選擇＋Main 第二次原生確認，獨立 Utility 驗 token／唯讀清單／固定 userData 邊界。清理程序只用單實例鎖確認沒有實例運行，隨後釋放並改以臨時 userData 運行，不得持有或改寫待刪目錄；token 比對資料庫與 -wal 內容，-shm 不含資料故不比（只讀打開 WAL 資料庫也會動到 -shm／-wal 日期）。junction／漂移拒絕，保護來源 PDF、共享檔、外部備份。新儲存／憑據／原生資源同步打包與卸載清單；退出／備份／維護先等聊天取消落盤，文庫遷移包含 chat。自動更新、MSIX／Store、其他平台尚未接入。
 
 自有代碼 MIT，不覆蓋第三方及歷史許可。打包匯總第三方（含開發依賴）並保留 Electron 聲明，放 resources/licenses；缺文本如實列出。使用者操作見 [安裝指南](WINDOWS_INSTALLATION_ZH.md)、[文庫恢復](LIBRARY_MANAGEMENT_ZH.md)。
+
+## macOS Apple Silicon 完整版开发构建
+
+在 ARM64 Mac 安装上述固定版本的 Node 和 pnpm，运行 `pnpm install --frozen-lockfile`、`pnpm desktop:build` 和 `node desktop/scripts/package-macos.mjs`。每次构建写入独立的 `desktop/dist-macos-*/artifacts/`。ZIP 保留 .app 的可执行权限、资源和符号链接。DMG 提供拖入 Applications 的安装入口。用 `shasum -a 256 -c SHA256SUMS.txt` 校验下载文件。
+
+macOS CI 在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。

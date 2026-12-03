@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodexRuntime, CODEX_OVERRIDES, CODEX_BACKGROUND_CONCURRENCY, turnError } from '../../src/platform/codex/runtime/codexRuntime'
@@ -5,7 +6,7 @@ import { sharedModelRuntime } from '@platform/models/runtime/modelRuntime'
 import { DEFAULT_CODEX_SETTINGS } from '@platform/codex/contract/codex'
 
 const state = vi.hoisted(() => ({ scenario: 'success', starts: [] as unknown[], turns: [] as unknown[], connections: [] as EventEmitter[], snapshot: '', failTurns: 0, errorInfo: null as unknown }))
-vi.mock('node:fs/promises', () => ({ access: vi.fn().mockResolvedValue(undefined), mkdir: vi.fn().mockResolvedValue(undefined), readFile: vi.fn(async () => { if (!state.snapshot) throw new Error('missing'); return state.snapshot }), writeFile: vi.fn(async (_path, data) => { state.snapshot = data }), rename: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('node:fs/promises', () => ({ stat: vi.fn(async () => ({ isFile: () => true })), access: vi.fn().mockResolvedValue(undefined), mkdir: vi.fn().mockResolvedValue(undefined), readFile: vi.fn(async () => { if (!state.snapshot) throw new Error('missing'); return state.snapshot }), writeFile: vi.fn(async (_path, data) => { state.snapshot = data }), rename: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('node:child_process', () => ({ execFile: Object.assign(() => undefined, { [Symbol.for('nodejs.util.promisify.custom')]: async () => ({ stdout: 'codex-cli 0.159.2' }) }) }))
 vi.mock('../../src/platform/codex/runtime/codexConnection', () => ({ CodexConnection: class extends EventEmitter {
   constructor() { super(); state.connections.push(this) }
@@ -51,7 +52,7 @@ afterEach(() => { state.snapshot = ''; state.scenario = 'success'; state.starts 
 const RATE_LIMITED = { responseTooManyFailedAttempts: { httpStatusCode: 429 } }
 function fixture() {
   const log = vi.fn()
-  const runtime = new CodexRuntime('C:/work', async () => ({ ...DEFAULT_CODEX_SETTINGS, executable: 'C:/Codex/codex.exe' }), log)
+  const runtime = new CodexRuntime('C:/work', async () => ({ ...DEFAULT_CODEX_SETTINGS, executable: resolve('fixtures', process.platform === 'darwin' ? 'codex' : 'codex.exe') }), log)
   const delta = vi.fn(), controller = new AbortController()
   const input = { model: 'test-model', messages: [{ role: 'user' as const, content: 'question' }], signal: controller.signal, onDelta: delta }
   return { runtime, delta, controller, input, log }
@@ -80,7 +81,7 @@ describe('Codex generation lifecycle', () => {
     f.runtime.close()
   })
   it('restores verified connection snapshots across runtime restarts', async () => {
-    const settings = { ...DEFAULT_CODEX_SETTINGS, executable: 'C:/Codex/codex.exe' }
+    const settings = { ...DEFAULT_CODEX_SETTINGS, executable: resolve('fixtures', process.platform === 'darwin' ? 'codex' : 'codex.exe') }
     const first = new CodexRuntime('C:/work', async () => settings)
     expect((await first.inspect(settings, 'test-model')).verifiedModels).toContain('test-model')
     first.close()

@@ -1,0 +1,175 @@
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createRequire } from 'node:module'
+import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import { verifyDesktopFuses } from './electron-fuses.mjs'
+import { PACKAGED_SMOKE_ARG, validatePackagedSmokeOutput } from '../src/app/contract/packagedSmoke.mjs'
+
+const run = promisify(execFile)
+const executable = app => join(app, 'Contents/MacOS/Copilotix')
+
+async function verifyApp(app) {
+  await run('codesign', ['--verify', '--deep', '--strict', app])
+  const signature = await run('codesign', ['-dv', '--verbose=4', app])
+  if (!signature.stderr.includes('Signature=adhoc')) throw new Error('Expected an ad-hoc application signature')
+  await run('lipo', [executable(app), '-verify_arch', 'arm64'])
+  await verifyDesktopFuses(app)
+  const resources = join(app, 'Contents/Resources')
+  const unpacked = join(resources, 'app.asar.unpacked')
+  await access(join(unpacked, 'out/utility/index.js'))
+  await access(join(resources, 'tutorial/Attention Is All You Need.pdf'))
+  await access(join(resources, 'licenses/THIRD_PARTY_LICENSES.txt'))
+  const native = join(unpacked, 'node_modules/@napi-rs/keyring-darwin-arm64')
+  const addon = (await readdir(native)).find(file => file.endsWith('.node'))
+  if (!addon) throw new Error('Missing packaged macOS Keychain addon')
+  await run('lipo', [join(native, addon), '-verify_arch', 'arm64'])
+  return join(native, addon)
+}
+
+async function detachImage(mount) {
+  const retryDelays = [250, 500, 1000, 2000, 4000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await run('hdiutil', ['detach', mount], { timeout: 15_000 })
+      return
+    } catch (error) {
+      if (attempt >= retryDelays.length || !/resource busy/i.test(String(error.stderr))) throw error
+      await delay(retryDelays[attempt])
+    }
+  }
+}
+
+async function verifyWindow(app, temp, output) {
+  const profile = join(temp, 'profile')
+  await mkdir(profile)
+  const child = spawn(executable(app), ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
+    env: { ...process.env, NODE_ENV: 'test', COPILOTIX_E2E_USER_DATA: profile },
+    stdio: ['ignore', 'inherit', 'inherit']
+  })
+  let launchError
+  const stopped = once(child, 'exit').then(() => true, error => {
+    launchError = error
+    return true
+  })
+  let socket
+  try {
+    const deadline = Date.now() + 60_000
+    let target
+    while (Date.now() < deadline && child.exitCode === null && child.signalCode === null && !launchError) {
+      try {
+        const port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid CDP port')
+        const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list', {signal: AbortSignal.timeout(2000)})).json()
+        target = targets.find(page => page.type === 'page' && page.url.startsWith('file:'))
+        if (target) break
+      } catch (error) { if (Date.now() >= deadline) throw error }
+      await delay(250)
+    }
+    if (!target) throw launchError ?? new Error('Packaged renderer did not start')
+    socket = new WebSocket(target.webSocketDebuggerUrl)
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true })
+      socket.addEventListener('error', reject, { once: true })
+    })
+    let id = 0
+    async function send(method, params) {
+      const request = ++id
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(method + ' timed out')), 5000)
+        const receive = event => {
+          const message = JSON.parse(event.data)
+          if (message.id !== request) return
+          clearTimeout(timer)
+          socket.removeEventListener('message', receive)
+          if (message.error) reject(new Error(message.error.message))
+          else resolve(message.result)
+        }
+        socket.addEventListener('message', receive)
+        socket.send(JSON.stringify({ id: request, method, params }))
+      })
+    }
+    while (Date.now() < deadline) {
+      const result = await send('Runtime.evaluate', {
+        expression: "Boolean(document.querySelector('.tutorial-page')?.checkVisibility() && typeof window.copilotix?.getSettings === 'function')",
+        returnByValue: true
+      })
+      if (result.result.value) {
+        const image = await send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, 'packaged-home.png'), Buffer.from(image.data, 'base64'))
+        return
+      }
+      await delay(250)
+    }
+    throw new Error('Packaged tutorial or preload bridge did not initialize')
+  } finally {
+    socket?.close()
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+    if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
+      child.kill('SIGKILL')
+      if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
+        throw new Error('Packaged GUI process did not exit after termination')
+      }
+    }
+  }
+}
+
+export async function verifyMacDistribution(output, manifest) {
+  const appName = 'Copilotix.app'
+  const app = join(output, 'mac-arm64', appName)
+  const temp = await mkdtemp(join(tmpdir(), 'copilotix-mac-'))
+  const transport = join(output, 'artifacts')
+  await mkdir(transport)
+  await verifyApp(app)
+  const name = 'Copilotix-' + manifest.version + '-macOS-arm64'
+  const archive = join(transport, name + '.app.zip')
+  const dmg = join(transport, name + '.dmg')
+  await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, archive])
+  const stage = join(temp, 'disk')
+  await mkdir(stage)
+  await run('ditto', ['-x', '-k', archive, stage])
+  await symlink('/Applications', join(stage, 'Applications'))
+  await run('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'UDZO', dmg])
+  await run('hdiutil', ['verify', dmg])
+  const mount = join(temp, 'mounted')
+  await mkdir(mount)
+  await run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg])
+  const installed = join(temp, appName)
+  let imageError
+  try {
+    const mounted = join(mount, appName)
+    await verifyApp(mounted)
+    // Never load native modules or launch Electron from the read-only image.
+    // The verifier can keep a loaded .node mapped until it exits.
+    await run('ditto', [mounted, installed])
+  } catch (error) {
+    imageError = error
+  }
+  try {
+    await detachImage(mount)
+  } catch (error) {
+    if (imageError) throw new AggregateError([imageError, error], 'DMG verification and detach both failed')
+    throw error
+  }
+  if (imageError) throw imageError
+
+  // Exercise the actual contents copied from the image, like a user installation.
+  const nativeAddon = await verifyApp(installed)
+  createRequire(import.meta.url)(nativeAddon)
+  const result = await run(executable(installed), [PACKAGED_SMOKE_ARG], { timeout: 60_000 })
+  if (!validatePackagedSmokeOutput(result, { appVersion: manifest.version, electronVersion: manifest.devDependencies.electron })) {
+    throw new Error('Packaged smoke failed: ' + JSON.stringify(result))
+  }
+  // Normal startup accesses Documents and Keychain; use only a disposable runner.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
+    await verifyWindow(installed, temp, transport)
+  } else {
+    console.log('Packaged GUI verification requires the disposable GitHub-hosted macOS runner.')
+  }
+  const checksums = await run('shasum', ['-a', '256', name + '.app.zip', name + '.dmg'], { cwd: transport })
+  await writeFile(join(transport, 'SHA256SUMS.txt'), checksums.stdout)
+  console.log(transport)
+}

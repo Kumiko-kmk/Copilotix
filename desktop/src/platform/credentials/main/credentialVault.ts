@@ -1,7 +1,7 @@
 import { Entry, findCredentials } from '@napi-rs/keyring'
 import { createHash } from 'node:crypto'
 
-/** Windows Credential Manager service name; changing it would orphan every stored key. */
+/** Native keyring service name; changing it would orphan every stored key. */
 export const CREDENTIAL_SERVICE = 'Copilotix-Translation'
 
 /** Test workspaces must never read or overwrite the user's native credentials. */
@@ -34,15 +34,12 @@ export interface CredentialVault {
   has(account: CredentialAccount): Promise<boolean>
 }
 
-export class WindowsCredentialVault implements CredentialVault {
+export class NativeCredentialVault implements CredentialVault {
   constructor(private readonly service = CREDENTIAL_SERVICE) {}
 
   async get(account: CredentialAccount): Promise<string | null> {
-    try {
-      return new Entry(this.service, account).getPassword()
-    } catch {
-      return null
-    }
+    // @napi-rs/keyring returns null for an absent entry. Access failures must propagate.
+    return new Entry(this.service, account).getPassword()
   }
 
   async set(account: CredentialAccount, value: string): Promise<void> {
@@ -84,3 +81,5 @@ export class WindowsCredentialVault implements CredentialVault {
     }
   }
 }
+
+export { NativeCredentialVault as WindowsCredentialVault }

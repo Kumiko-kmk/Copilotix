@@ -2,6 +2,7 @@ name: Desktop Lite Windows
 
 on:
   push:
+    branches: ['port/macos-arm64-full']
     tags: ['desktop-lite-v*']
   pull_request:
     paths:

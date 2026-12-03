@@ -35,6 +35,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { markDrawnInstances } from './archiveInstanceUploads'
 import archiveShellUrl from './assets/archive-shell.glb?inline'
 import {
   ArchivePlaneMomentum,
@@ -1428,9 +1429,9 @@ export class PaperArchiveScene {
     // The hero is not an instance, but it stays pickable after the instances.
     this.pickCount = count
     if (heroActive && count < POOL_SIZE) this.recordDrawn(this.pickCount++, selected.lane, selected.row, this.heroPosition)
-    cover.instanceMatrix.needsUpdate = true
-    if (cover.instanceColor) cover.instanceColor.needsUpdate = true
-    if (index?.instanceColor) index.instanceColor.needsUpdate = true
+    markDrawnInstances(cover.instanceMatrix, count)
+    markDrawnInstances(cover.instanceColor, count)
+    markDrawnInstances(index?.instanceColor, count)
   }
 
   private pickCount = 0

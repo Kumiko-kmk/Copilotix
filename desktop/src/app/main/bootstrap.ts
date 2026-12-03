@@ -6,7 +6,7 @@ import { createAssetResponse } from '@platform/assets/main/assetProtocol'
 import { DEFAULT_CODEX_SETTINGS } from '@platform/codex/contract/codex'
 import { registerCodexIpc } from '@platform/codex/main/ipc'
 import { CodexRuntime } from '@platform/codex/runtime/codexRuntime'
-import { credentialServiceForRuntime, WindowsCredentialVault } from '@platform/credentials/main/credentialVault'
+import { credentialServiceForRuntime, NativeCredentialVault } from '@platform/credentials/main/credentialVault'
 import { APP_IDENTITY } from './identity'
 import { PathPolicy } from '@platform/files/runtime/pathPolicy'
 import { createIpcRegistrar, emitEvent } from '@platform/ipc/main/ipc'
@@ -62,7 +62,7 @@ export async function bootstrap(): Promise<void> {
   const userData = app.getPath('userData')
   await mkdir(userData, { recursive: true })
   const repository = new RpcTaskRepository(utility)
-  const vault = new WindowsCredentialVault(credentialServiceForRuntime({
+  const vault = new NativeCredentialVault(credentialServiceForRuntime({
     service: APP_IDENTITY.credentialService,
     isPackaged: app.isPackaged,
     nodeEnv: process.env.NODE_ENV,
@@ -215,7 +215,7 @@ export async function bootstrap(): Promise<void> {
   registerCodexIpc(ipc, {
     codex: () => codex,
     chooseExecutable: async () => {
-      const result = await dialog.showOpenDialog(dialogParent(), { title: '选择 codex.exe', properties: ['openFile'], filters: [{ name: 'Codex', extensions: ['exe'] }] })
+      const result = await dialog.showOpenDialog(dialogParent(), { title: '选择 Codex CLI', properties: ['openFile'], filters: process.platform === 'win32' ? [{ name: 'Codex', extensions: ['exe'] }] : [] })
       return result.canceled ? null : result.filePaths[0] ?? null
     }
   })

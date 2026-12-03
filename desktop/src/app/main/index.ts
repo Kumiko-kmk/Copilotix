@@ -48,9 +48,11 @@ function startNormalApp(): void {
     if (libraryGate.busy) { event.preventDefault(); return }
     appShell.isQuitting = true
     const utility = services.utility
-    if (!utility || utility.isStopped() || services.utilityShutdown) return
+    if (!utility || utility.isStopped()) return
     event.preventDefault()
+    if (services.utilityShutdown) return
     services.utilityShutdown = Promise.all([services.paperChat?.settle(), services.paperInsight?.dispose(), services.figureInsight?.dispose()]).then(() => services.scheduler?.shutdown()).catch(() => undefined).then(() => { services.codex?.close(); return utility.shutdown() }).catch(() => undefined).then(() => {
+      services.utility = null
       app.quit()
     })
   })

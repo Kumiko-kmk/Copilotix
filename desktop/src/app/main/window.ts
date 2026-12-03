@@ -7,8 +7,8 @@ import type { WindowState } from '../contract/window'
 import { windowChannels } from '../contract/window'
 
 /**
- * The frameless main window, the reader windows opened from it, and the tray icon. Closing the main
- * window hides it and only the tray quits; a reader window closes for good.
+ * Closing the main window keeps its session and background work available from the Dock or tray.
+ * Reader windows close independently.
  */
 export class AppShell {
   mainWindow: BrowserWindow | null = null
@@ -24,7 +24,13 @@ export class AppShell {
   }
 
   createMainWindow(onRendererGone: () => void): void {
-    Menu.setApplicationMenu(null)
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { label: '文件', submenu: [{ role: 'close' }] },
+      { role: 'editMenu' },
+      { label: '显示', submenu: [{ role: 'togglefullscreen' }] },
+      { role: 'windowMenu' }
+    ]) : null)
     const mainWindow = this.createWindow(1440, 900)
     this.mainWindow = mainWindow
     mainWindow.webContents.on('destroyed', onRendererGone)
@@ -68,6 +74,7 @@ export class AppShell {
   }
 
   createTray(): void {
+    if (process.platform === 'darwin') return
     this.tray = new Tray(this.iconPath())
     this.tray.setToolTip(app.getName())
     this.tray.setContextMenu(
@@ -76,7 +83,6 @@ export class AppShell {
         {
           label: '退出',
           click: () => {
-            this.isQuitting = true
             app.quit()
           }
         }
@@ -86,7 +92,8 @@ export class AppShell {
   }
 
   show(): void {
-    if (!this.mainWindow) return
+    if (!this.mainWindow || this.mainWindow.isDestroyed() || this.isQuitting) return
+    if (this.mainWindow.isMinimized()) this.mainWindow.restore()
     this.mainWindow.show()
     this.mainWindow.focus()
   }
@@ -100,10 +107,9 @@ export class AppShell {
       show: false,
       title: '',
       icon: this.iconPath(),
-      frame: false,
-      roundedCorners: true,
-      thickFrame: true,
-      autoHideMenuBar: true,
+      ...(process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 12, y: 8 } }
+        : { frame: false, roundedCorners: true, thickFrame: true, autoHideMenuBar: true }),
       backgroundColor: '#f7f2e8',
       webPreferences: {
         preload: join(this.bundleDirectory, '../preload/index.js'),

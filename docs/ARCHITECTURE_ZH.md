@@ -43,7 +43,7 @@ Parser Token 只送固定 API origin，不送預簽名上傳來源。下載 ZIP 
 
 ## Codex provider（本机 App Server）
 
-- platform/codex/runtime 以無 shell 的 `codex.exe app-server --listen stdio://` 呼叫 CLI 0.159.x；chat ModelGateway 共用於翻譯、問答、Brief、圖片解讀，不取代解析或提供 embeddings。模型／視覺／推理能力取實際目錄，缺模型顯式失敗。
+- platform/codex/runtime 以無 shell 的 `codex app-server --listen stdio://`（Windows 為 `codex.exe`） 呼叫 CLI 0.159.x；chat ModelGateway 共用於翻譯、問答、Brief、圖片解讀，不取代解析或提供 embeddings。模型／視覺／推理能力取實際目錄，缺模型顯式失敗。
 - 每次請求新 ephemeral thread；交互獨立 FIFO，后台最多 8 個單請求進程槽，槽內可復用進程但不復用論文會話。閒置 30s、連接／協定錯誤或退出關閉；正常 failed turn 可留供重試。
 - 會話覆蓋禁 shell、MCP、應用、插件、瀏覽器、搜尋、記憶、子代理；只讀沙箱、無持久歷史、忽略項目文檔並讀回隔離配置，不改使用者配置。工具請求拒絕並終止。
 - 初始化 15s、生成空閒 120s、總計 10min；排隊取消立即完成，運行 interrupt 後 5s 終止。空結果、非成功完成、工具嘗試不得視為成功。
