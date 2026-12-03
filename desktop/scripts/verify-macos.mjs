@@ -15,7 +15,7 @@ async function verifyApp(app) {
   await run('codesign', ['--verify', '--deep', '--strict', app])
   const signature = await run('codesign', ['-dv', '--verbose=4', app])
   if (!signature.stderr.includes('Signature=adhoc')) throw new Error('Expected an ad-hoc application signature')
-  await run('lipo', ['-verify_arch', 'arm64', executable(app)])
+  await run('lipo', [executable(app), '-verify_arch', 'arm64'])
   await verifyDesktopFuses(app)
   const resources = join(app, 'Contents/Resources')
   const unpacked = join(resources, 'app.asar.unpacked')
@@ -25,7 +25,7 @@ async function verifyApp(app) {
   const native = join(unpacked, 'node_modules/@napi-rs/keyring-darwin-arm64')
   const addon = (await readdir(native)).find(file => file.endsWith('.node'))
   if (!addon) throw new Error('Missing packaged macOS Keychain addon')
-  await run('lipo', ['-verify_arch', 'arm64', join(native, addon)])
+  await run('lipo', [join(native, addon), '-verify_arch', 'arm64'])
   createRequire(import.meta.url)(join(native, addon))
 }
 
