@@ -38,11 +38,8 @@ export class NativeCredentialVault implements CredentialVault {
   constructor(private readonly service = CREDENTIAL_SERVICE) {}
 
   async get(account: CredentialAccount): Promise<string | null> {
-    try {
-      return new Entry(this.service, account).getPassword()
-    } catch {
-      return null
-    }
+    // @napi-rs/keyring returns null for an absent entry. Access failures must propagate.
+    return new Entry(this.service, account).getPassword()
   }
 
   async set(account: CredentialAccount, value: string): Promise<void> {
