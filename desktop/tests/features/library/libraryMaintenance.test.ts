@@ -9,7 +9,7 @@ const connections: V2Database[] = []
 afterEach(() => { for (const db of connections.splice(0)) db.close() })
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'copilotix-library-test-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'copilotix-library-test-'))
   const data = join(root, 'data'), output = join(root, 'output'), backups = join(root, 'backups')
   await Promise.all([mkdir(data), mkdir(output), mkdir(backups)])
   const databasePath = join(data, 'library.sqlite3')
