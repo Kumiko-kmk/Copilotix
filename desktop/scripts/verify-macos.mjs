@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -26,7 +27,20 @@ async function verifyApp(app) {
   const addon = (await readdir(native)).find(file => file.endsWith('.node'))
   if (!addon) throw new Error('Missing packaged macOS Keychain addon')
   await run('lipo', [join(native, addon), '-verify_arch', 'arm64'])
-  createRequire(import.meta.url)(join(native, addon))
+  return join(native, addon)
+}
+
+async function detachImage(mount) {
+  const retryDelays = [250, 500, 1000, 2000, 4000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await run('hdiutil', ['detach', mount], { timeout: 15_000 })
+      return
+    } catch (error) {
+      if (attempt >= retryDelays.length || !/resource busy/i.test(String(error.stderr))) throw error
+      await delay(retryDelays[attempt])
+    }
+  }
 }
 
 async function verifyWindow(app, temp, output) {
@@ -36,11 +50,16 @@ async function verifyWindow(app, temp, output) {
     env: { ...process.env, NODE_ENV: 'test', COPILOTIX_E2E_USER_DATA: profile },
     stdio: ['ignore', 'inherit', 'inherit']
   })
+  let launchError
+  const stopped = once(child, 'exit').then(() => true, error => {
+    launchError = error
+    return true
+  })
   let socket
   try {
     const deadline = Date.now() + 60_000
     let target
-    while (Date.now() < deadline && child.exitCode === null) {
+    while (Date.now() < deadline && child.exitCode === null && child.signalCode === null && !launchError) {
       try {
         const port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid CDP port')
@@ -50,7 +69,7 @@ async function verifyWindow(app, temp, output) {
       } catch (error) { if (Date.now() >= deadline) throw error }
       await delay(250)
     }
-    if (!target) throw new Error('Packaged renderer did not start')
+    if (!target) throw launchError ?? new Error('Packaged renderer did not start')
     socket = new WebSocket(target.webSocketDebuggerUrl)
     await new Promise((resolve, reject) => {
       socket.addEventListener('open', resolve, { once: true })
@@ -88,7 +107,13 @@ async function verifyWindow(app, temp, output) {
     throw new Error('Packaged tutorial or preload bridge did not initialize')
   } finally {
     socket?.close()
-    child.kill()
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+    if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
+      child.kill('SIGKILL')
+      if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
+        throw new Error('Packaged GUI process did not exit after termination')
+      }
+    }
   }
 }
 
@@ -112,23 +137,37 @@ export async function verifyMacDistribution(output, manifest) {
   const mount = join(temp, 'mounted')
   await mkdir(mount)
   await run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg])
+  const installed = join(temp, appName)
+  let imageError
   try {
     const mounted = join(mount, appName)
     await verifyApp(mounted)
-    const result = await run(executable(mounted), [PACKAGED_SMOKE_ARG], { timeout: 60_000 })
-    if (!validatePackagedSmokeOutput(result, { appVersion: manifest.version, electronVersion: manifest.devDependencies.electron })) {
-      throw new Error('Packaged smoke failed: ' + JSON.stringify(result))
-    }
-    // Launch a writable copy as a user would after dragging it to Applications.
-    // Normal startup resolves the user's Documents folder and system Keychain.
-    // Exercise that path only in the hosted runner's disposable account.
-    if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
-      await verifyWindow(join(stage, appName), temp, transport)
-    } else {
-      console.log('Packaged GUI verification requires the disposable GitHub-hosted macOS runner.')
-    }
-  } finally {
-    await run('hdiutil', ['detach', mount])
+    // Never load native modules or launch Electron from the read-only image.
+    // The verifier can keep a loaded .node mapped until it exits.
+    await run('ditto', [mounted, installed])
+  } catch (error) {
+    imageError = error
+  }
+  try {
+    await detachImage(mount)
+  } catch (error) {
+    if (imageError) throw new AggregateError([imageError, error], 'DMG verification and detach both failed')
+    throw error
+  }
+  if (imageError) throw imageError
+
+  // Exercise the actual contents copied from the image, like a user installation.
+  const nativeAddon = await verifyApp(installed)
+  createRequire(import.meta.url)(nativeAddon)
+  const result = await run(executable(installed), [PACKAGED_SMOKE_ARG], { timeout: 60_000 })
+  if (!validatePackagedSmokeOutput(result, { appVersion: manifest.version, electronVersion: manifest.devDependencies.electron })) {
+    throw new Error('Packaged smoke failed: ' + JSON.stringify(result))
+  }
+  // Normal startup accesses Documents and Keychain; use only a disposable runner.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
+    await verifyWindow(installed, temp, transport)
+  } else {
+    console.log('Packaged GUI verification requires the disposable GitHub-hosted macOS runner.')
   }
   const checksums = await run('shasum', ['-a', '256', name + '.app.zip', name + '.dmg'], { cwd: transport })
   await writeFile(join(transport, 'SHA256SUMS.txt'), checksums.stdout)
