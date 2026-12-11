@@ -246,9 +246,14 @@ test('reorders and enables translation providers with explicit persistent saves'
   let app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
   try {
     let window = await app.firstWindow()
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
-    await window.getByRole('button', { name: /模型设置/u }).click()
+    const openModelSettings = async () => {
+      await window.locator('[data-edge-dock="top"] .edge-dock-trigger').focus()
+      const settings = window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '设置' })
+      await settings.focus()
+      await settings.press('Enter')
+      await window.getByRole('button', { name: /模型设置/u }).click()
+    }
+    await openModelSettings()
 
     await expect(window.getByText('大语言模型优先级')).toBeVisible()
     // Rows carry only the model name; no second line of explanation.
@@ -302,9 +307,7 @@ test('reorders and enables translation providers with explicit persistent saves'
     })
     expect(saved.fieldErrors).toEqual({})
     await window.reload()
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
-    await window.getByRole('button', { name: /模型设置/u }).click()
+    await openModelSettings()
     await expect(requestOrder).toHaveText('千问 → DeepSeek')
     await window.getByRole('button', { name: '移动千问 / Qwen' }).dragTo(window.locator('[data-provider="codex"]'))
     await expect(requestOrder).toHaveText('DeepSeek → 千问')
@@ -321,9 +324,7 @@ test('reorders and enables translation providers with explicit persistent saves'
     await app.close()
     app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
     window = await app.firstWindow()
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
-    await window.getByRole('button', { name: /模型设置/u }).click()
+    await openModelSettings()
     await expect(window.locator('.model-request-order strong')).toHaveText('千问')
     await expect(window.getByRole('checkbox', { name: '启用DeepSeek' })).not.toBeChecked()
   } finally {
