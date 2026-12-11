@@ -72,8 +72,7 @@ test('keeps the new parse page layout across supported sizes and themes', async 
     const window = await app.firstWindow()
     const uploadEntry = window.getByTestId('pdf-upload-entry')
     await expect(window.locator('.tutorial-page')).toBeVisible()
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.locator('.top-navigation-item').filter({ hasText: '新解析' }).click()
+    await openNavigationPage(window, '新解析')
 
     await app.evaluate(({ BrowserWindow, nativeTheme }) => {
       nativeTheme.themeSource = 'light'
@@ -107,22 +106,29 @@ test('keeps the new parse page layout across supported sizes and themes', async 
     expect(compactButtonBounds!.y + compactButtonBounds!.height).toBeLessThanOrEqual(compactViewport[1])
     await capture(window, 'new-parse-1100x700-static.png')
 
-    await app.evaluate(({ BrowserWindow, nativeTheme }) => {
+    const spaciousSize = await app.evaluate(({ BrowserWindow, nativeTheme, screen }) => {
       nativeTheme.themeSource = 'dark'
-      BrowserWindow.getAllWindows()[0]?.setSize(1440, 900)
+      const win = BrowserWindow.getAllWindows()[0]!
+      const area = screen.getDisplayMatching(win.getBounds()).workAreaSize
+      // macOS limits normal windows to the display area available below the menu bar.
+      const size = process.platform === 'darwin'
+        ? { width: Math.min(1440, area.width), height: Math.min(900, area.height) }
+        : { width: 1440, height: 900 }
+      win.setSize(size.width, size.height)
+      return size
     })
     await window.emulateMedia({ colorScheme: 'dark' })
     await expect.poll(() => window.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
     await window.waitForTimeout(300)
     const spaciousViewport = await window.evaluate(() => [innerWidth, innerHeight] as const)
-    expect(spaciousViewport[0]).toBeGreaterThanOrEqual(1440)
-    expect(spaciousViewport[0]).toBeLessThanOrEqual(1442)
-    expect(spaciousViewport[1]).toBeGreaterThanOrEqual(900)
-    expect(spaciousViewport[1]).toBeLessThanOrEqual(902)
+    expect(spaciousViewport[0]).toBeGreaterThanOrEqual(spaciousSize.width)
+    expect(spaciousViewport[0]).toBeLessThanOrEqual(spaciousSize.width + 2)
+    expect(spaciousViewport[1]).toBeGreaterThanOrEqual(spaciousSize.height)
+    expect(spaciousViewport[1]).toBeLessThanOrEqual(spaciousSize.height + 2)
     // The only canvas is the cipher backdrop; the hero itself stays DOM.
     await expect(window.locator('.new-parse-page canvas')).toHaveCount(1)
     await expect(window.locator('.new-parse-page canvas.home-cipher')).toHaveCount(1)
-    await capture(window, 'new-parse-1440x900-static.png')
+    await capture(window, `new-parse-${spaciousViewport.join('x')}-static.png`)
 
     await app.evaluate(({ BrowserWindow, nativeTheme }) => {
       nativeTheme.themeSource = 'light'
@@ -134,7 +140,8 @@ test('keeps the new parse page layout across supported sizes and themes', async 
     const uploadBounds = await uploadEntry.boundingBox()
     expect(uploadBounds?.width).toBeCloseTo(780, 0)
     expect(uploadBounds?.height).toBeCloseTo(94, 0)
-    await capture(window, 'new-parse-1584x992-reference.png')
+    const referenceSize = await window.evaluate(() => [innerWidth, innerHeight].join('x'))
+    await capture(window, `new-parse-${referenceSize}-reference.png`)
     await window.locator('input[type="file"]').setInputFiles({
       name: 'fixture.pdf',
       mimeType: 'application/pdf',
@@ -156,8 +163,7 @@ test('lays out service credentials as compact connection cards', async () => {
       nativeTheme.themeSource = 'light'
       BrowserWindow.getAllWindows()[0]?.setSize(1440, 900)
     })
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
+    await openNavigationPage(window, '设置')
 
     await expect(window.getByRole('region', { name: '服务连接' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '服务连接' })).toHaveCount(0)
@@ -166,7 +172,7 @@ test('lays out service credentials as compact connection cards', async () => {
     await expect(window.getByText('服务地址')).toHaveCount(0)
     await expect(window.getByText('高级设置')).toHaveCount(0)
     const parserCard = window.locator('.service-card').filter({ has: window.locator('#credential-parser') })
-    const tokenInput = parserCard.getByLabel('APIKey', { exact: true })
+    const tokenInput = parserCard.getByLabel('MinerU 解析 Token', { exact: true })
     const testButton = parserCard.getByRole('button', { name: '测试连接' })
     const [inputBounds, buttonBounds] = await Promise.all([tokenInput.boundingBox(), testButton.boundingBox()])
     expect(inputBounds).not.toBeNull()
@@ -176,7 +182,7 @@ test('lays out service credentials as compact connection cards', async () => {
     expect(Math.abs(inputCenter - buttonCenter)).toBeLessThanOrEqual(1)
 
     // Model keys moved to their own view; the services page keeps one summary row for them.
-    await expect(window.getByLabel('APIKey', { exact: true })).toHaveCount(1)
+    await expect(window.getByLabel('APIKey', { exact: true })).toHaveCount(0)
     await expect(window.locator('#credential-qwen')).toHaveCount(0)
     await expect(window.locator('[data-provider="model-keys"]')).toContainText('DeepSeek 0 个 · 千问 0 个')
     await expect(window.getByRole('region', { name: 'APIKey 用量分析' })).toBeVisible()
@@ -204,8 +210,7 @@ test('manages up to five keys per provider on one screen without saving unverifi
       nativeTheme.themeSource = 'light'
       BrowserWindow.getAllWindows()[0]?.setSize(1440, 900)
     })
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
+    await openNavigationPage(window, '设置')
     await window.locator('[data-provider="model-keys"]').getByRole('button', { name: '管理密钥' }).click()
     const view = window.getByRole('region', { name: 'API 密钥' })
     await expect(view).toBeVisible()
@@ -247,10 +252,7 @@ test('reorders and enables translation providers with explicit persistent saves'
   try {
     let window = await app.firstWindow()
     const openModelSettings = async () => {
-      await window.locator('[data-edge-dock="top"] .edge-dock-trigger').focus()
-      const settings = window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '设置' })
-      await settings.focus()
-      await settings.press('Enter')
+      await openNavigationPage(window, '设置')
       await window.getByRole('button', { name: /模型设置/u }).click()
     }
     await openModelSettings()
@@ -338,8 +340,7 @@ test('shows live file storage usage and location controls', async () => {
   const app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
   try {
     const window = await app.firstWindow()
-    await window.locator('[data-edge-dock="top"]').hover()
-    await window.getByRole('button', { name: '设置' }).click()
+    await openNavigationPage(window, '设置')
     await window.getByRole('button', { name: /文件存储/u }).click()
 
     await expect(window.getByRole('region', { name: '文件存储' })).toBeVisible()
@@ -460,6 +461,13 @@ test('provides an interactive minimap for original and translated Markdown', asy
     await workspace.cleanup()
   }
 })
+
+async function openNavigationPage(window: import('@playwright/test').Page, name: string): Promise<void> {
+  await window.locator('[data-edge-dock="top"] .edge-dock-trigger').focus()
+  const target = window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name })
+  await target.focus()
+  await target.press('Enter')
+}
 
 async function capture(window: import('@playwright/test').Page, filename: string): Promise<void> {
   const directory = process.env.COPILOTIX_E2E_UI_SCREENSHOTS
