@@ -1,5 +1,6 @@
+import { ModelManager } from './modelManager'
 import { createHash } from 'node:crypto'
-import { sharedModelRuntime, configureModelConnections, keyConnection } from '@platform/models/runtime/modelRuntime'
+import { sharedModelRuntime, keyConnection } from '@platform/models/runtime/modelRuntime'
 import { createConnection, type KeyProvider, type ProviderKey } from '@platform/models/contract/models'
 import type {
   AppSettings,
@@ -44,6 +45,7 @@ const DEFAULT_PROBE: CredentialProbe = {
 }
 
 export class SettingsService {
+  readonly models = new ModelManager(() => this.readSettings())
   private readonly probe: CredentialProbe
   private readonly validations = new Map<CredentialId, CachedValidation>()
   private saveTail: Promise<void> = Promise.resolve()
@@ -61,15 +63,22 @@ export class SettingsService {
   /** Record the one-time, non-destructive credential migration after the utility database is ready. */
   async initialize(): Promise<void> {
     try {
-      if (await this.repository.getMigrationMarker(TRANSLATION_CREDENTIAL_RESET_MIGRATION)) return
-      await this.repository.markMigration(TRANSLATION_CREDENTIAL_RESET_MIGRATION)
+      if (!await this.repository.getMigrationMarker(TRANSLATION_CREDENTIAL_RESET_MIGRATION)) {
+        await this.repository.markMigration(TRANSLATION_CREDENTIAL_RESET_MIGRATION)
+      }
     } catch {
       // A marker-store failure must not prevent startup. No credential values
       // are changed, and the missing marker makes the next startup retry.
     }
+    // A locked vault may be unlocked after startup. The library remains readable.
+    await this.models.refresh().catch(() => undefined)
   }
 
   async get(): Promise<AppSettings> {
+    return (await this.models.refresh()).settings
+  }
+
+  private async readSettings(): Promise<AppSettings> {
     const settings = internalProviderSettings(await this.repository.getSettings(this.defaultOutputRoot))
     const stored = normalizeConnections(settings.modelConnections)
     const keys = stored.filter(isKeyConnection)
@@ -83,7 +92,6 @@ export class SettingsService {
     ])
     // A default key that was never filled in is only a placeholder from defaultConnections().
     const shown = stored.filter(connection => !isKeyConnection(connection) || !connection.connectionId.endsWith(':default') || Boolean(keyValues[keys.indexOf(connection)]))
-    configureModelConnections(shown)
     const keyStatuses: Record<string, KeyStatus> = {}
     keys.forEach((connection, index) => {
       if (!shown.includes(connection)) return
@@ -106,12 +114,12 @@ export class SettingsService {
 
   /** Verified, enabled keys of one provider in request order; the runtime moves to the next on cooldown or rejection. */
   async providerKeys(provider: KeyProvider): Promise<ProviderKey[]> {
-    const settings = await this.get()
+    const { settings } = await this.models.get()
     const result: ProviderKey[] = []
     for (const connection of orderedKeys(settings.modelConnections ?? [], provider)) {
       if (settings.keyStatuses?.[connection.connectionId]?.state !== 'valid') continue
       const key = await this.vault.get(accountFor(connection.connectionId))
-      if (key) result.push({ connection: keyConnection(connection, key), key })
+      if (key && this.statusFor(connection.connectionId, key, settings).state === 'valid') result.push({ connection: keyConnection(connection, key), key })
     }
     return result
   }
@@ -147,6 +155,7 @@ export class SettingsService {
         } satisfies CachedValidation
         this.validations.set(id, cached)
         await this.persistValidation(id, cached)
+        await this.models.refresh()
       }
       return validation
     } catch {
@@ -184,6 +193,7 @@ export class SettingsService {
     const value = await this.vault.get(accountFor(id))
     if (!value) {
       this.validations.delete(id)
+      await this.models.refresh()
       return
     }
     this.validations.set(id, {
@@ -194,12 +204,13 @@ export class SettingsService {
       message
     })
     await this.persistValidation(id, this.validations.get(id)!)
+    await this.models.refresh()
   }
 
   private async saveInternal(update: SettingsUpdate): Promise<SettingsSaveResult> {
     const current = internalProviderSettings(await this.repository.getSettings(this.defaultOutputRoot))
     // keyStatuses is derived on read; the RPC envelope rejects even an undefined copy of it.
-    const { credentialMutations: _credentialMutations, keyMutations: _keyMutations, keyStatuses: _keyStatuses, ...publicUpdate } = update as SettingsUpdate & { keyStatuses?: unknown }
+    const { credentialMutations: _credentialMutations, keyMutations: _keyMutations, keyStatuses: _keyStatuses, codexUnavailable: _codexUnavailable, ...publicUpdate } = update as SettingsUpdate & { keyStatuses?: unknown; codexUnavailable?: unknown }
     const enabledTranslationProviders = publicUpdate.translationProviderOrder
       .filter((provider) => publicUpdate.enabledTranslationProviders.includes(provider))
     const before = normalizeConnections(current.modelConnections)
@@ -307,7 +318,7 @@ export class SettingsService {
     }
     await this.repository.saveSettings({ ...candidateSettings, modelConnections: normalizeConnections(connections) })
     return {
-      settings: await this.get(),
+      settings: (await this.models.refresh()).settings,
       fieldErrors,
       ...(Object.keys(modelKeyErrors).length ? { keyErrors: modelKeyErrors } : {})
     }

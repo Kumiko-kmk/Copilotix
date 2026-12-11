@@ -37,6 +37,8 @@ export interface CredentialFieldError {
 }
 
 export interface AppSettings {
+  /** Live local Codex status, derived by Main. */
+  codexUnavailable?: boolean
   modelConnections?: import('@platform/models/contract/models').ModelConnection[]
   codex?: import('@platform/codex/contract/codex').CodexSettings
   outputRoot: string
@@ -63,7 +65,7 @@ export interface AppSettings {
 }
 
 export interface SettingsUpdate
-  extends Omit<AppSettings, 'credentials' | 'keyStatuses'> {
+  extends Omit<AppSettings, 'credentials' | 'keyStatuses' | 'codexUnavailable'> {
   /** parser, or qwen/deepseek as an alias of that provider's default key. */
   credentialMutations?: Partial<Record<CredentialName, CredentialMutation>>
   keyMutations?: Record<string, CredentialMutation>

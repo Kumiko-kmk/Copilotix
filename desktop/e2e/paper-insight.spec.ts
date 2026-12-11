@@ -47,7 +47,7 @@ test('archive insight uses validated settings, provider HTTP and durable local s
     let archive = window.getByRole('region', { name: '文库', exact: true })
     await expect(archive.locator('canvas[data-archive-state="ready"]')).toBeVisible({ timeout: 20_000 })
     expect(await window.evaluate((id) => window.copilotix.paperInsight.get({ documentId: id }), documentId)).toEqual({
-      status: 'unavailable', reason: '请先在服务连接中保存模型 API Key。'
+      status: 'unavailable', reason: '当前没有可用模型。请在服务连接中启用服务商并验证密钥，或检查连接冷却状态。'
     })
     await expect(archive.locator('.paper-archive-brief-status')).toHaveCount(0)
     await expect(archive.getByRole('button', { name: '查看档案' })).toBeDisabled()
@@ -78,8 +78,7 @@ test('archive insight uses validated settings, provider HTTP and durable local s
     await expect(reader.getByRole('button', { name: '档案卡', exact: true })).toHaveCount(0)
     await window.getByRole('tab', { name: 'Chat', exact: true }).click()
     const cardActions = window.locator('.reader-chat-toolbar').getByRole('button', { name: '档案卡', exact: true })
-    await cardActions.click()
-    await window.getByRole('menuitem', { name: '生成 AI 档案卡' }).click()
+    // Saving a usable route recovers the parsed paper automatically.
     await expect.poll(() => window.evaluate(async (id) => (await window.copilotix.paperInsight.get({ documentId: id })).status, documentId)).toBe('ready')
     await cardActions.click()
     await expect(window.getByRole('menuitem', { name: '重新生成档案卡' })).toBeVisible()

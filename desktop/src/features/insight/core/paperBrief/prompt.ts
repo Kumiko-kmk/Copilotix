@@ -9,7 +9,7 @@ import { byteLength, PaperBriefInputError } from './context'
 import { ARCHIVE_LENGTHS as L, rangeText as r } from './lengths'
 import { localPaperMetadata, METADATA_FIELDS } from './metadata'
 
-export const PAPER_BRIEF_PROMPT_VERSION = 'brief-v2.2026-10-18.reading-points'
+export const PAPER_BRIEF_PROMPT_VERSION = 'brief-v2.2026-12-05.evidence-revision'
 const target = (range: readonly [number, number]): number => Math.round((range[0] + range[1]) / 2)
 
 /** Request options for OpenAI-compatible endpoints (Qwen DashScope and DeepSeek both accept them). */
@@ -93,6 +93,6 @@ export function buildBriefMessages(context: BriefContext): BriefMessage[] {
 export function buildBriefRepairMessage(problems: string[]): BriefMessage {
   return {
     role: 'user',
-    content: `上一次输出没有通过校验，问题如下：\n${problems.slice(0, 12).map((problem) => `- ${problem}`).join('\n')}\n只修改有问题的字段，已合格字段逐字保留。超长字段必须实质压缩到范围中部，不要仅改动一两个字；摘要目标约${target(L.abstract)}字，原始字符串不得超过${L.abstract[1]}个字符。重新输出完整 JSON，仍然只依据全文，不要附加说明。`
+    content: `上一次输出没有通过校验，问题如下：\n${problems.slice(0, 12).map((problem) => `- ${problem}`).join('\n')}\n回到所引原文重新核对问题涉及的方法、比较条件、数字和证据锚点；若摘要、结论或讨论相互矛盾，请一并改写。保留有依据的内容，无法从全文支持的推断应收窄或删除。超长字段必须实质压缩到范围中部，不要仅改动一两个字；摘要目标约${target(L.abstract)}字，原始字符串不得超过${L.abstract[1]}个字符。重新输出完整 JSON，仍然只依据全文，不要附加说明。`
   }
 }

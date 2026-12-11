@@ -28,7 +28,7 @@ Copilotix 把 PDF 解析、翻译、阅读与整理放在同一张桌面。展�
 | 内容块定位，公式与表格呈现 | 可定位引用带你回到论文 | 引用卡片悬停查看、点击复制 |
 | Qwen、DeepSeek 与本机 Codex | 对话与模型选择按论文保存 | Markdown、图片与结果 ZIP 导出 |
 
-通过 [Zotero](docs/ZOTERO_BRIDGE_ZH.md) 导入文献，接着阅读和整理。
+通过 [Zotero](desktop/src/features/zotero/README.md) 导入文献，接着阅读和整理。
 
 <details>
 <summary>查看完整版首页</summary>

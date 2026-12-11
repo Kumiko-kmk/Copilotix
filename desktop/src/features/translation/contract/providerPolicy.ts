@@ -1,7 +1,6 @@
 import type { ActiveTranslationProviderId, TranslationProviderId } from '@features/document/contract/translation'
 
 export const TRANSLATION_PROVIDER_IDS = ['qwen', 'deepseek', 'codex'] as const satisfies readonly ActiveTranslationProviderId[]
-export const HISTORICAL_TRANSLATION_PROVIDER_IDS = ['qwen', 'deepseek', 'bing', 'transmart', 'codex'] as const
 export const isActiveProvider = (value: unknown): value is ActiveTranslationProviderId =>
   typeof value === 'string' && (TRANSLATION_PROVIDER_IDS as readonly string[]).includes(value)
 
@@ -25,7 +24,7 @@ export function executableProviderOrder(
   order: readonly TranslationProviderId[],
   enabled: readonly TranslationProviderId[],
   credentialStates: { qwen: { state: string }; deepseek: { state: string } }
-): TranslationProviderId[] {
+): ActiveTranslationProviderId[] {
   const enabledSet = new Set(enabled)
   // Only explicitly enabled, executable connections participate in authorized fallback.
   return order.filter(isActiveProvider).filter((provider) => {

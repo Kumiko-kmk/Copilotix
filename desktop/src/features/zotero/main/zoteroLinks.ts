@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { writeJsonAtomic } from '@platform/files/runtime/writeJsonAtomic'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { zoteroExportRecordSchema, zoteroLinkFileSchema, type ZoteroExportRecord, type ZoteroLink, type ZoteroLinkFile } from '../contract/zotero'
 
 /**
@@ -45,21 +45,4 @@ export async function readZoteroExports(outputDir: string): Promise<ZoteroExport
 export async function addZoteroExport(outputDir: string, entry: ZoteroExportRecord['exports'][number]): Promise<void> {
   const exports = [...await readZoteroExports(outputDir), entry].slice(-64)
   await writeJsonAtomic(join(outputDir, 'zotero', 'export.v1.json'), zoteroExportRecordSchema.parse({ version: 1, exports }))
-}
-
-async function writeJsonAtomic(target: string, value: unknown): Promise<void> {
-  const partial = `${target}.partial-${randomUUID()}`
-  try {
-    await mkdir(dirname(target), { recursive: true })
-    await writeFile(partial, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-    const handle = await open(partial, 'r+')
-    try {
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    await rename(partial, target)
-  } finally {
-    await rm(partial, { force: true }).catch(() => undefined)
-  }
 }

@@ -69,7 +69,7 @@ Main／Preload IPC：`figureInsight:get / generate / cancel / changed`。Core RP
 
 ## 文庫封面
 
-`features/library/renderer/archive/figureSpread.ts`：抽出檔案時，卡片顯示跨頁——左為論文首頁，右為同尺寸圖頁。Renderer 經 `copilotix-asset://<id>/figures.json` 讀清單（只接受 `images/figures/*.png`），逐圖 `figureInsight.get` 取 `displayWeight`；有分者按分數排前、0 分不展示，無分者按頁序（附錄靠後）、裁圖面積和長寬比兜底；首頁上的圖與極端長條不選。排版為等寬行（每行 1–3 張、行內等高撐滿），在前 1–6 張的所有分行中選版面利用率最高、最小短邊 ≥ 版心寬 24%、大小不過分懸殊者；圖多不扣分，同等利用率下展示更多高分圖。只解碼選中圖片；失敗或缺少必要圖組必須停留瀏覽姿態，不可開檔後補圖。現有單頁回歸見 [未決事項](MILESTONE_1_3_ZH.md)。封面只補齊本地整圖，不觸發 AI 解讀。選中新導入論文後，在進入詳情前即與閱讀器共用 `ensureFigureArtifacts`：由解析映射與 layout 識別可靠整圖、從 PDF 裁取並經既有 revision 校驗與原子保存生成 `figures.json`／PNG，再選圖排版；不再依賴使用者先進入閱讀器。所需可靠整圖、排版封面與檔案內容就緒前不開放詳情；抽出後使用已準備的跨頁。切篇／關閉取消未完成裁圖，暫時失敗不快取為永久單頁封面，重新打開可重試。
+`features/library/renderer/archive/figureSpread.ts`：抽出檔案時，卡片顯示跨頁——左為論文首頁，右為同尺寸圖頁。Renderer 經 `copilotix-asset://<id>/figures.json` 讀清單（只接受 `images/figures/*.png`），逐圖 `figureInsight.get` 取 `displayWeight`；有分者按分數排前、0 分不展示，無分者按頁序（附錄靠後）、裁圖面積和長寬比兜底；首頁上的圖與極端長條不選。排版為等寬行（每行 1–3 張、行內等高撐滿），在前 1–6 張的所有分行中選版面利用率最高、最小短邊 ≥ 版心寬 24%、大小不過分懸殊者；圖多不扣分，同等利用率下展示更多高分圖。只解碼選中圖片；失敗或缺少必要圖組必須停留瀏覽姿態，不可開檔後補圖。現有單頁回歸見 [未決事項](DESKTOP_DEVELOPMENT_ZH.md#待验证事项)。封面只補齊本地整圖，不觸發 AI 解讀。選中新導入論文後，在進入詳情前即與閱讀器共用 `ensureFigureArtifacts`：由解析映射與 layout 識別可靠整圖、從 PDF 裁取並經既有 revision 校驗與原子保存生成 `figures.json`／PNG，再選圖排版；不再依賴使用者先進入閱讀器。所需可靠整圖、排版封面與檔案內容就緒前不開放詳情；抽出後使用已準備的跨頁。切篇／關閉取消未完成裁圖，暫時失敗不快取為永久單頁封面，重新打開可重試。
 
 
 ## 驗證邊界

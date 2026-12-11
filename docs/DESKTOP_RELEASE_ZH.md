@@ -26,7 +26,7 @@ runtime-file-times.mjs 只更新 staging runtime 時間戳，不改依賴、內�
 
 Windows CI 在单元测试与覆盖率之前串行准备 Electron，避免多个测试进程同时触发延迟下载。下载最多尝试 3 次；失败即停止，不重试测试、不放宽断言。安装包仍通过完整封装与安装验收。
 
-常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。工作流只接受 PR、tag push、手動；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
+常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。移植整合分支 `port/macos-arm64-full` 的 push 同時執行 Windows 完整版全量驗收與 Lite 獨立安裝驗收，兩者均採用開發驗證封裝；只有版本 tag 觸發公開發布。其餘分支沿用 PR、tag push、手動調度；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
 
 - PR／普通手動：checks 跑 lint、typecheck、deps、受影響單測＋必跑安全集；3 個 e2e runner 並行 build 並選受影響 spec，每個單 worker。全局改動仍全量。僅受影響模式容許空分片，tag 全量不容許。
 - 必需檢查仍叫 build，以 always() 等待 checks 與全部 e2e；只有兩者 success 才通過，取消／跳過／失敗均拒絕。publish 依賴此門檻及 e2e。回復調度須同步工作流與選擇器，不可僅移除依賴。
@@ -35,13 +35,13 @@ Windows CI 在单元测试与覆盖率之前串行准备 Electron，避免多个
 
 **本地變更尚未遠端驗證**：actionlint 通過，實際 Playwright 收集 5+16+13=34、不重複遺漏；窄 smoke 0/2/0；bash 聚合16種組合只 success/success 成功。這不是新工作流的 Windows CI 通過證據。歷史基線：[1.3.0 PR](https://github.com/Kumiko-kmk/Copilotix/actions/runs/40508933803) 約15min、[tag](https://github.com/Kumiko-kmk/Copilotix/actions/runs/40513834352) 約8min18s，不承諾新調度固定耗時。
 
-失敗先看斷言、trace 與階段，只復核失敗 job。既往分別有產品狀態快取回歸、舊批量接口夾具、動畫 aria-busy 等待問題；為通過夾具而放寬封面門檻屬產品錯改，[仍待修復](MILESTONE_1_3_ZH.md)。一次備份通知／退出超時根因未證實，不能定性 GitHub 故障或加全局重試。軟體 WebGL 不代表真 GPU 性能，真服務／原生 wizard 與 opt-in 用例亦不由 CI 取代。維護 Actions 版本需審閱兼容後固定 SHA；branch protection 完整設定曾受 integration 403 限制，不據摘要推斷管理員繞過／審閱設定。
+失敗先看斷言、trace 與階段，只復核失敗 job。既往分別有產品狀態快取回歸、舊批量接口夾具、動畫 aria-busy 等待問題；為通過夾具而放寬封面門檻屬產品錯改，[仍待修復](DESKTOP_DEVELOPMENT_ZH.md#待验证事项)。一次備份通知／退出超時根因未證實，不能定性 GitHub 故障或加全局重試。軟體 WebGL 不代表真 GPU 性能，真服務／原生 wizard 與 opt-in 用例亦不由 CI 取代。維護 Actions 版本需審閱兼容後固定 SHA；branch protection 完整設定曾受 integration 403 限制，不據摘要推斷管理員繞過／審閱設定。
 
 ### 版本、签章与公开发布
 
 tag 嚴格為 desktop-v<desktop/package.json version>。docs/releases/<版本>.zh-CN.md 首行作 Release 標題，沿用首版簡體中文分節，充分說明變更、下載安裝、服務設定、升級資料保留及限制；缺檔／版本不符停止。PR 說明包含行為變化、風險、驗證範圍，不以綠燈代替產品契約。
 
-簽章授權、精確 tag 例外唯一依據為 [CODE_SIGNING_POLICY](CODE_SIGNING_POLICY.md)；後續版本不繼承1.3.0未簽名授權。當前直接支持 PFX/P12：WIN_CSC_LINK、WIN_CSC_KEY_PASSWORD；Token／HSM／雲簽需改造，見 [配置](LICENSE_AND_SIGNING_ZH.md)。正常正式構建缺可信證書即失敗，forceCodeSigning；主程式、Setup、卸載器 Authenticode Valid 並記 manifest 主體。自簽不能代替。
+簽章授權、精確 tag 例外唯一依據為 [CODE_SIGNING_POLICY](CODE_SIGNING_POLICY.md)；後續版本不繼承1.3.0未簽名授權。當前直接支持 PFX/P12：WIN_CSC_LINK、WIN_CSC_KEY_PASSWORD；Token／HSM／雲簽需改造，見 [配置](#签名测试)。正常正式構建缺可信證書即失敗，forceCodeSigning；主程式、Setup、卸載器 Authenticode Valid 並記 manifest 主體。自簽不能代替。
 
 build 僅 contents:read，publish 僅 contents:write。自1.2.0起草稿只上傳 **setup.exe**，源碼 ZIP／tar.gz 由 GitHub tag 自動提供；內部 ZIP、SHA、manifest 不公開。回讀草稿恰好一項上傳資產，下載比內部 SHA-256 並按政策驗簽才公開；任一門禁失敗保持未發布，不改寫綠狀態。
 
@@ -91,3 +91,13 @@ appId、四 bundle、單實例與 userData 保持兼容。只裝當前使用者�
 升級／靜默卸載預設保留資料與憑據；清資料須向導明確選擇＋Main 第二次原生確認，獨立 Utility 驗 token／唯讀清單／固定 userData 邊界。清理程序只用單實例鎖確認沒有實例運行，隨後釋放並改以臨時 userData 運行，不得持有或改寫待刪目錄；token 比對資料庫與 -wal 內容，-shm 不含資料故不比（只讀打開 WAL 資料庫也會動到 -shm／-wal 日期）。junction／漂移拒絕，保護來源 PDF、共享檔、外部備份。新儲存／憑據／原生資源同步打包與卸載清單；退出／備份／維護先等聊天取消落盤，文庫遷移包含 chat。自動更新、MSIX／Store、其他平台尚未接入。
 
 自有代碼 MIT，不覆蓋第三方及歷史許可。打包匯總第三方（含開發依賴）並保留 Electron 聲明，放 resources/licenses；缺文本如實列出。使用者操作見 [安裝指南](WINDOWS_INSTALLATION_ZH.md)、[文庫恢復](LIBRARY_MANAGEMENT_ZH.md)。
+
+## macOS Apple Silicon 完整版开发构建
+
+在 ARM64 Mac 安装上述固定版本的 Node 和 pnpm，运行 `pnpm install --frozen-lockfile`、`pnpm desktop:build` 和 `node desktop/scripts/package-macos.mjs`。每次构建写入独立的 `desktop/dist-macos-*/artifacts/`。ZIP 保留 .app 的可执行权限、资源和符号链接。DMG 提供拖入 Applications 的安装入口。用 `shasum -a 256 -c SHA256SUMS.txt` 校验下载文件。
+
+macOS CI 在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。
+
+## 签名测试
+
+desktop/scripts/create-test-certificate.ps1 可生成本地自签测试证书。私钥不可导出，证书不加入 Trusted Root 或 Trusted Publishers。CER 和样本位于 %LOCALAPPDATA%/Copilotix/Signing。SignPath Foundation 申请尚无批准记录，公开发布仍适用签章政策。

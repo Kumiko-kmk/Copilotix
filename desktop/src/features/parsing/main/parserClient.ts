@@ -138,7 +138,7 @@ export class OfficialParserClient implements ParserClient {
       )
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
-          return { ok: false, code: 'PARSER_TOKEN_INVALID', message: 'Parser API Token 无效' }
+          return { ok: false, code: 'PARSER_TOKEN_INVALID', message: 'MinerU 未接受此凭据，请使用「API 管理」中创建的解析 Token' }
         }
         if (response.status === 408 || response.status === 429 || response.status >= 500) {
           return { ok: false, code: `HTTP_${response.status}`, message: 'Copilotix 验证服务暂不可用' }

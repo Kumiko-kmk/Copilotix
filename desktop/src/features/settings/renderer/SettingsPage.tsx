@@ -1,4 +1,5 @@
 import React from 'react'
+import { availableModelOrder } from '../contract/modelRouting'
 import { isActiveProvider } from '@features/translation/contract/providerPolicy'
 import { cachedStorageInfo, loadStorageInfo } from './storageInfoClient'
 import { HolderOutlined } from '@ant-design/icons'
@@ -233,8 +234,8 @@ export default function SettingsPage(props: {
   React.useEffect(() => () => previewAppearance(storedAppearance()), [])
 
   const settingsChanged = React.useMemo(() => {
-    const { credentials: _draftCredentials, keyStatuses: _draftKeys, ...draftSettings } = draft
-    const { credentials: _savedCredentials, keyStatuses: _savedKeys, ...savedSettings } = props.settings
+    const { credentials: _draftCredentials, keyStatuses: _draftKeys, codexUnavailable: _draftCodex, ...draftSettings } = draft
+    const { credentials: _savedCredentials, keyStatuses: _savedKeys, codexUnavailable: _savedCodex, ...savedSettings } = props.settings
     const publicSettingsChanged = JSON.stringify(draftSettings) !== JSON.stringify(savedSettings)
     const credentialsChanged = credentials.parser.clear || Boolean(credentials.parser.value.trim())
     return publicSettingsChanged || credentialsChanged || keyDrafts.dirty
@@ -256,7 +257,7 @@ export default function SettingsPage(props: {
       if (credentials.parser.clear) credentialMutations.parser = { action: 'clear' }
       else if (credentials.parser.editing && credentials.parser.value.trim()) credentialMutations.parser = { action: 'set', value: credentials.parser.value }
 
-      const { credentials: _credentials, keyStatuses: _keyStatuses, ...publicSettings } = draft
+      const { credentials: _credentials, keyStatuses: _keyStatuses, codexUnavailable: _codexUnavailable, ...publicSettings } = draft
       const sent = draft.modelConnections ?? []
       const keyMutations = keyMutationsFor(sent)
       const payload: SettingsUpdate = {
@@ -423,7 +424,7 @@ export default function SettingsPage(props: {
           {section === 'models' ? (
             <section className="settings-section model-priority" aria-label="模型设置">
               <div className="model-priority-card">
-                <div className="model-priority-heading"><strong>大语言模型优先级</strong><span className="model-request-order"><span>请求顺序</span><strong>{draft.translationProviderOrder.filter((provider) => draft.enabledTranslationProviders.includes(provider)).filter(isActiveProvider).map((provider) => MODEL_LABELS[provider].replace(' / Qwen', '')).join(' → ') || '未配置'}</strong></span></div>
+                <div className="model-priority-heading"><strong>大语言模型优先级</strong><span className="model-request-order"><span>可用模型顺序</span><strong>{availableModelOrder(draft).map((provider) => MODEL_LABELS[provider].replace(' / Qwen', '')).join(' → ') || '暂无可用模型'}</strong></span></div>
                 <div className="model-priority-list" role="list" aria-label="翻译模型优先级">
                   {draft.translationProviderOrder.filter(isActiveProvider).map((provider, index) => {
                     const label = MODEL_LABELS[provider]

@@ -33,7 +33,6 @@ export type { ReaderFigureChat } from './MarkdownBlockView'
 
 /** Right-click menu on a paragraph, page header or figure; the reader decides the items. */
 import { type ReaderFigureGroup } from '@features/document/core'
-import { recordReaderDuration } from '../readerPerformance'
 import { SYNC_READING_LINE, clampFraction, trackScrollIntent, type ScrollIntent, type ScrollSyncChannel } from '../readerScrollSync'
 import { readerReferenceSections } from '../readerReferenceSections'
 import { useReaderNoteLayer } from './ReaderNotes'
@@ -291,7 +290,6 @@ export default function MarkdownPane(props: {
   }, [allBlocksMounted, mountKey, mountedCount])
 
   const rebuildBlockPositions = React.useCallback(() => {
-    const startedAt = performance.now()
     const container = containerRef.current
     if (!container) return
     const positions: BlockPosition[] = []
@@ -330,7 +328,6 @@ export default function MarkdownPane(props: {
     }
     blockPositionsRef.current = positions
     setLayoutRevision((revision) => revision + 1)
-    recordReaderDuration('markdown-index', startedAt)
   }, [])
 
   React.useLayoutEffect(() => {

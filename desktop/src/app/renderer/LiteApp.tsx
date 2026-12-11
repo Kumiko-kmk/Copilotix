@@ -7,6 +7,7 @@ import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons'
 import type { DocumentSummary } from '@features/library/contract/documentSchemas'
 import { NewParsePage, PaperSidebar } from '@features/library/renderer'
 import WindowControls from './WindowControls'
+import { isMacDesktop } from './desktopPlatform'
 import LiteSplitHandle from './LiteSplitHandle'
 import AppleLoader from '@platform/ui/renderer/AppleLoader'
 import { useAppData } from './useAppData'
@@ -78,7 +79,7 @@ export default function LiteApp(): React.JSX.Element {
   }, [])
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b' && !isEditing(event.target)) {
+      if ((isMacDesktop ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && !event.repeat && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b' && !isEditing(event.target)) {
         event.preventDefault()
         toggleSidebar()
       }
@@ -182,7 +183,7 @@ export default function LiteApp(): React.JSX.Element {
         </React.Suspense>
       ) : null}
       {/* After the page: Chromium applies drag regions in document order, so these must come later to stay clickable. */}
-      <div className="edge-dock-persistent"><WindowControls /></div>
+      {isMacDesktop ? null : <div className="edge-dock-persistent"><WindowControls /></div>}
       {settingsOpen ? null : (
         <button type="button" className="lite-sidebar-toggle" aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!collapsed} onClick={toggleSidebar}>
           {collapsed ? <MenuUnfoldOutlined aria-hidden="true" /> : <MenuFoldOutlined aria-hidden="true" />}

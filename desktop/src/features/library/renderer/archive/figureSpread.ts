@@ -146,23 +146,6 @@ export function rankSpreadFigures(figures: readonly ManifestFigure[], weights: R
   return scored.map(({ figure, weight }) => ({ figureId: figure.figureId, imagePath: figure.imagePath, aspect: figure.width / figure.height, weight }))
 }
 
-/** The paper's ranked cover candidates: its figure manifest and the interpretation scores. */
-export async function loadSpreadCandidates(documentId: string, assetBaseUrl: string): Promise<SpreadCandidate[]> {
-  const response = await fetch(`${assetBaseUrl}figures.json`)
-  if (!response.ok) return []
-  const figures = parseFigureManifest(await response.json())
-  if (!figures.length) return []
-  const insight = window.copilotix?.figureInsight
-  const weights = new Map<string, number>()
-  if (insight) {
-    const states = await Promise.all(figures.map((figure) => insight.get({ documentId, figureId: figure.figureId }).catch(() => null)))
-    states.forEach((state, index) => {
-      if (state?.status === 'ready') weights.set(figures[index]!.figureId, state.record.content.displayWeight)
-    })
-  }
-  return rankSpreadFigures(figures, weights)
-}
-
 export type PlacedFigure = SpreadPlacement & { image: ImageBitmap }
 
 /** Lay the candidates out on a sheet and decode only the placed images, at their drawn size. */

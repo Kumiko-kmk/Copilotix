@@ -3,7 +3,6 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { BlockMapping } from '@features/document/contract/blocks'
 import type { BlockSelection } from '../../contract/readerTypes'
 import { pdfPageRenderScheduler, type ScheduledPdfRender } from '../pdfRenderScheduler'
-import { recordReaderDuration } from '../readerPerformance'
 import { pdfPageMetrics, pdfCanvasOutput, buildMergeConnectors, blockTypeLabel, pdfErrorMessage, isRenderingCancelled, type PdfBaseSize, type ScrollMetrics } from './pdfLayout'
 
 /** One rendered PDF page with its block overlays, and the floating scrollbar of the PDF view. */
@@ -123,7 +122,6 @@ export const PdfPage = React.memo(function PdfPage(props: {
     canvas.style.width = `${viewport.width}px`
     canvas.style.height = `${viewport.height}px`
     const output = pdfCanvasOutput(viewport.width, viewport.height, window.devicePixelRatio || 1)
-    const renderStartedAt = performance.now()
     const renderTask = pdfPageRenderScheduler.schedule(canvas, props.renderPriority, () => {
       canvas.width = output.width
       canvas.height = output.height
@@ -138,11 +136,9 @@ export const PdfPage = React.memo(function PdfPage(props: {
       })
     })
     renderTaskRef.current = renderTask
-    void renderTask.promise
-      .then(() => recordReaderDuration('pdf-render', renderStartedAt))
-      .catch((error: unknown) => {
-        if (!isRenderingCancelled(error)) props.onError(pdfErrorMessage(error))
-      })
+    void renderTask.promise.catch((error: unknown) => {
+      if (!isRenderingCancelled(error)) props.onError(pdfErrorMessage(error))
+    })
     return () => {
       renderTask.cancel()
       renderTaskRef.current = null

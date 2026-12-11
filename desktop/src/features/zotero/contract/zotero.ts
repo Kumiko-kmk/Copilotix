@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * Zotero bridge (see docs/ZOTERO_BRIDGE_ZH.md). Main reads the local Zotero library read-only,
+ * Zotero bridge (see desktop/src/features/zotero/README.md). Main reads the local Zotero library read-only,
  * either through Zotero's local API or a copy of zotero.sqlite, and keeps the result as an
  * in-memory snapshot. The renderer only ever sees keys and display text; file paths stay in Main.
  */

@@ -1,0 +1,45 @@
+name: Desktop macOS ARM64
+
+on:
+  pull_request:
+  push:
+    branches: [work/macos-build, port/macos-arm64-full]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.19.0
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@11.19.0
+      - run: test "$(uname -m)" = arm64
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm desktop:build
+      - name: Build and exercise the full application and disk image
+        # Use only the ad-hoc identity configured in package-macos.mjs.
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: node desktop/scripts/package-macos.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Copilotix-macOS-arm64
+          if-no-files-found: error
+          retention-days: 14
+          path: desktop/dist-macos-*/artifacts/*
+      - name: Exercise platform integrations and storage
+        run: >
+          pnpm --dir desktop exec vitest run
+          tests/platform/codexRuntime.test.ts tests/platform/credentialVault.test.ts tests/platform/nativeKeychain.test.ts
+          tests/features/zotero/zoteroBridge.test.ts tests/features/library/libraryMaintenance.test.ts
+          tests/features/library/archiveInstanceUploads.test.ts
+      - name: Exercise native menus, reader windows and Dock activation
+        run: pnpm --dir desktop exec playwright test window-controls.spec.ts --grep 'macOS keeps' --workers=1 --forbid-only

@@ -4,7 +4,6 @@ import type { JobRunner, JobRunnerInput, JobRunnerResult } from '@platform/jobs/
 import { JobRunnerError } from '@platform/jobs/core/jobs'
 import type { TaskComputePort } from '@features/library/contract/taskCompute'
 import { createTranslationProviders } from './providers'
-import { executableProviderOrder } from '../contract/providerPolicy'
 import { runTranslationPlan } from './translationPlanOrchestrator'
 import type { SettingsService, UsageAnalyticsRecorder } from '@features/settings/main'
 import type { TaskRepositoryCompat } from '@features/library/contract/taskRepository'
@@ -39,7 +38,7 @@ export class TranslationJobRunner implements JobRunner {
   async run(input: JobRunnerInput): Promise<JobRunnerResult> {
     const task = await this.options.repository.getTask(input.job.documentId)
     if (!task) throw new JobRunnerError('文档不存在', 'DOCUMENT_NOT_FOUND', false)
-    const settings = await this.options.settingsService.get()
+    const { settings, order: providerOrder } = await this.options.settingsService.models.get()
     if (settings.credentials.parser.state !== 'valid') {
       const stateMessage = settings.credentials.parser.state === 'missing'
         ? '未配置 Parser API Token'
@@ -48,11 +47,6 @@ export class TranslationJobRunner implements JobRunner {
     }
     const providers = createTranslationProviders(settings, provider => this.options.settingsService.providerKeys(provider), this.options.fetcher)
     if (this.options.codex) providers.set('codex', new CodexTranslationProvider(settings.codex?.translationModel ?? 'default', this.options.codex))
-    const providerOrder = executableProviderOrder(
-      settings.translationProviderOrder,
-      settings.enabledTranslationProviders,
-      settings.credentials
-    )
     // Provider selection is resolved at execution time so a manual retry can
     // use the corrected setting instead of an old task snapshot.
     if (!settings.translationProvider || !providerOrder.length) throw new JobRunnerError('请配置可用的翻译服务', 'TRANSLATION_CREDENTIALS_REQUIRED', false)

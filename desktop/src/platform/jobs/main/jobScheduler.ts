@@ -369,31 +369,10 @@ export class JobScheduler extends EventEmitter {
       const result = await runner.run({
         job: entry.job,
         signal: work.controller.signal,
-        updateProgress: async (progress: number, checkpoint: JobCheckpoint): Promise<Job> => {
-          entry.job = await Promise.resolve(this.repository.updateProgressAndCheckpoint({
-            jobId: entry.job.id,
-            leaseOwner: this.leaseOwner,
-            progress,
-            checkpoint,
-            now: this.now()
-          }))
-          this.emit('job-changed', entry.job)
-          return entry.job
-        }
+        updateProgress: (progress, checkpoint) => this.reportProgress(entry, progress, checkpoint)
       })
       if (work.controller.signal.aborted) return
-      const normalized = normalizeRunnerResult(result, entry.job)
-      entry.job = await Promise.resolve(this.repository.complete({
-        jobId: entry.job.id,
-        leaseOwner: this.leaseOwner,
-        status: normalized.status,
-        progress: normalized.progress,
-        checkpoint: normalized.checkpoint,
-        now: this.now(),
-        detail: normalized.detail
-      }))
-      this.emit('job-changed', entry.job)
-      this.emit('job-notification', entry.job)
+      await this.completeEntry(entry, result)
     } catch (error) {
       if (work.controller.signal.aborted) return
       await this.failJob(entry, error)
@@ -410,15 +389,7 @@ export class JobScheduler extends EventEmitter {
         updateProgress: async (jobId, progress, checkpoint): Promise<Job> => {
           const entry = entries.find((candidate) => candidate.job.id === jobId)
           if (!entry) throw new Error('Batch runner referenced an unknown job')
-          entry.job = await Promise.resolve(this.repository.updateProgressAndCheckpoint({
-            jobId,
-            leaseOwner: this.leaseOwner,
-            progress,
-            checkpoint,
-            now: this.now()
-          }))
-          this.emit('job-changed', entry.job)
-          return entry.job
+          return this.reportProgress(entry, progress, checkpoint)
         }
       })
       if (work.controller.signal.aborted) return
@@ -427,25 +398,29 @@ export class JobScheduler extends EventEmitter {
         const item = byId.get(entry.job.id)
         if (!item) throw new Error('Batch runner did not return every claimed job')
         if (item.error !== undefined) await this.failJob(entry, item.error)
-        else {
-          const normalized = normalizeRunnerResult(item.result, entry.job)
-          entry.job = await Promise.resolve(this.repository.complete({
-            jobId: entry.job.id,
-            leaseOwner: this.leaseOwner,
-            status: normalized.status,
-            progress: normalized.progress,
-            checkpoint: normalized.checkpoint,
-            now: this.now(),
-            detail: normalized.detail
-          }))
-          this.emit('job-changed', entry.job)
-          this.emit('job-notification', entry.job)
-        }
+        else await this.completeEntry(entry, item.result)
       }
     } catch (error) {
       if (work.controller.signal.aborted) return
       await Promise.all(entries.map((entry) => this.failJob(entry, error)))
     }
+  }
+
+  private async reportProgress(entry: ActiveJob, progress: number, checkpoint: JobCheckpoint): Promise<Job> {
+    entry.job = await this.repository.updateProgressAndCheckpoint({
+      jobId: entry.job.id, leaseOwner: this.leaseOwner, progress, checkpoint, now: this.now()
+    })
+    this.emit('job-changed', entry.job)
+    return entry.job
+  }
+
+  private async completeEntry(entry: ActiveJob, result: JobRunnerResult | undefined): Promise<void> {
+    const normalized = normalizeRunnerResult(result, entry.job)
+    entry.job = await this.repository.complete({
+      jobId: entry.job.id, leaseOwner: this.leaseOwner, ...normalized, now: this.now()
+    })
+    this.emit('job-changed', entry.job)
+    this.emit('job-notification', entry.job)
   }
 
   private async failJob(entry: ActiveJob, error: unknown): Promise<void> {

@@ -1,3 +1,4 @@
+import { availableModelOrder } from '@features/settings/contract/modelRouting'
 import { briefContent, briefGeneration } from '../../fixtures/paperBrief'
 import { assembleBrief, buildBriefContext, buildFullBriefContext, PAPER_BRIEF_REQUEST } from '@features/insight/core/paperBrief'
 import type { BriefContextResult } from '@features/insight/core/paperBrief/contracts'
@@ -30,7 +31,7 @@ function fixture() {
   settings.credentials.qwen = { state: 'valid' }
   const stored = new Map<string, PaperInsightState>()
   const deps: PaperInsightDependencies = {
-    settings: vi.fn(async () => settings), keys: vi.fn(async () => [providerKey('never-persist-this-key')]),
+    plan: vi.fn(async () => ({ settings, order: availableModelOrder(settings) })), keys: vi.fn(async () => [providerKey('never-persist-this-key')]),
     get: vi.fn(async (documentId: string): Promise<PaperInsightState> => stored.get(documentId) ?? { status: 'missing' }),
     context: vi.fn(async (documentId: string): Promise<BriefContextResult> => ({ documentId, sourceRevision: 'revision-1', context: buildBriefContext('# Title\n\n## Abstract\n\nPaper content.\n\n## Method\n\nStructured analysis.', '') })),
     save: vi.fn(async (documentId, brief, anchors) => { stored.set(documentId, { status: 'ready', brief, anchors, stale: false, promptOutdated: false }) }),
@@ -74,6 +75,47 @@ describe('structured paper insight', () => {
     expect(f.states.at(-1)).toMatchObject({ status: 'ready', stale: false })
     expect(JSON.stringify(f.stored.get(f.id))).not.toContain('never-persist-this-key')
     await f.service.dispose()
+  })
+  it('starts at parse success with the first usable model and times a grounded Chinese revision', async () => {
+    const f = fixture()
+    f.settings.credentials.qwen = { state: 'missing' }
+    f.settings.credentials.deepseek = { state: 'valid' }
+    const incorrect = structuredClone(briefGeneration)
+    incorrect.analysis.conclusions[0]!.anchors = ['E999']
+    vi.mocked(f.deps.stream).mockImplementationOnce(async ({ provider, onDispatch, onDelta }) => {
+      expect(provider).toBe('deepseek')
+      onDispatch?.()
+      await onDelta(JSON.stringify(incorrect))
+      return null
+    }).mockImplementationOnce(async ({ messages, onDispatch, onDelta }) => {
+      expect(messages.at(-1)?.content).toContain('analysis.conclusions.0.anchors')
+      onDispatch?.()
+      await onDelta(JSON.stringify(briefGeneration))
+      return null
+    })
+    await f.service.onJobChanged({ kind: 'parse', status: 'succeeded', documentId: f.id })
+    await f.service.onJobChanged({ kind: 'translate', status: 'succeeded', documentId: f.id })
+    await idle(f)
+    expect(f.deps.save).toHaveBeenCalledOnce()
+    expect(f.deps.keys).not.toHaveBeenCalledWith('qwen')
+    expect(f.deps.log).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed', provider: 'deepseek', attempts: 2,
+      phasesMs: expect.objectContaining({ queued: expect.any(Number), firstText: expect.any(Number), writing: expect.any(Number), saving: expect.any(Number) }) }))
+    expect(f.states).toContainEqual(expect.objectContaining({ status: 'generating', progress: expect.objectContaining({ phase: 'writing', repair: true, attempt: 2 }) }))
+    await f.service.dispose()
+  })
+  it('falls back before first output but never replays an interrupted answer', async () => {
+    for (const partial of [false, true]) {
+      const f = fixture()
+      f.settings.credentials.deepseek = { state: 'valid' }
+      vi.mocked(f.deps.stream).mockImplementationOnce(async ({ onDelta }) => {
+        if (partial) await onDelta('{')
+        throw Object.assign(new Error('service unavailable'), { status: 503 })
+      })
+      await f.service.generate(f.id); await idle(f)
+      expect(vi.mocked(f.deps.stream).mock.calls.map(([input]) => input.provider)).toEqual(partial ? ['qwen'] : ['qwen', 'deepseek'])
+      expect(f.states.at(-1)?.status).toBe(partial ? 'failed' : 'ready')
+      await f.service.dispose()
+    }
   })
   it('stops after a second invalid response and sanitizes provider errors', async () => {
     const f = fixture()
@@ -148,8 +190,8 @@ describe('structured paper insight', () => {
       expect(started).toEqual(ids.slice(0, 8))
       expect(f.deps.stream).toHaveBeenCalledTimes(8)
       expect(f.deps.context).toHaveBeenCalledTimes(8)
-      expect(vi.mocked(f.deps.changed).mock.calls.filter(([id, state]) => id === f.id && state.status === 'generating')).toHaveLength(1)
-      expect(vi.mocked(f.deps.changed).mock.calls.filter(([id, state]) => id === ids[8] && state.status === 'generating')).toHaveLength(1)
+      expect(vi.mocked(f.deps.changed).mock.calls.filter(([id, state]) => id === f.id && state.status === 'generating' && state.progress?.phase === 'queued')).toHaveLength(1)
+      expect(vi.mocked(f.deps.changed).mock.calls.filter(([id, state]) => id === ids[8] && state.status === 'generating' && state.progress?.phase === 'queued')).toHaveLength(1)
 
       expect(f.service.cancel(f.id)).toEqual({ cancelled: true })
       await vi.waitFor(() => {

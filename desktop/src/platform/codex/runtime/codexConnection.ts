@@ -12,7 +12,7 @@ export class CodexConnection extends EventEmitter {
 
   constructor(executable: string, args: string[], cwd: string) {
     super()
-    this.child = spawn(executable, args, { cwd, windowsHide: true, shell: false, stdio: 'pipe' })
+    this.child = spawn(executable, args, { cwd, detached: process.platform === 'darwin', windowsHide: true, shell: false, stdio: 'pipe' })
     this.child.stdout.setEncoding('utf8')
     this.child.stdout.on('data', (chunk: string) => this.receive(chunk))
     this.child.stdin.on('error', () => this.close(new Error('Codex 输入管道已关闭')))
@@ -64,7 +64,13 @@ export class CodexConnection extends EventEmitter {
     this.closed = true
     for (const call of this.pending.values()) { clearTimeout(call.timer); call.reject(error) }
     this.pending.clear()
-    this.child.kill()
+    // npm launchers can own a second process running the native app-server.
+    if (process.platform === 'darwin' && this.child.pid) {
+      try { process.kill(-this.child.pid, 'SIGTERM') }
+      catch { this.child.kill() }
+    } else {
+      this.child.kill()
+    }
     this.emit('closed', error)
   }
 }

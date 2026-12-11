@@ -1,3 +1,4 @@
+import { availableModelOrder } from '@features/settings/contract/modelRouting'
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@features/settings/contract/defaultSettings'
@@ -25,7 +26,7 @@ function fixture() {
   const states: FigureInsightState[] = []
   let state: FigureInsightState = { status: 'missing' }
   const deps: FigureInsightDependencies = {
-    settings: vi.fn(async () => settings), keys: vi.fn(async () => [providerKey('secret-key')]),
+    plan: vi.fn(async () => ({ settings, order: availableModelOrder(settings) })), keys: vi.fn(async () => [providerKey('secret-key')]),
     descriptor: vi.fn(async () => descriptor), get: vi.fn(async () => state), readImage: vi.fn(async () => png),
     save: vi.fn(async (value: FigureInsightSave) => {
       state = { status: 'ready', stale: false, record: { version: 1, documentId: value.documentId, figure: descriptor.figure,

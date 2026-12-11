@@ -119,13 +119,6 @@ export function applyTheme(theme: ThemeDefinition, root: HTMLElement = document.
   for (const listener of listeners) listener(theme)
 }
 
-export function selectTheme(id: string): ThemeDefinition {
-  const theme = findTheme(id)
-  writeStored(STORAGE_KEY, theme.id)
-  applyTheme(theme)
-  return theme
-}
-
 /**
  * Appearance: the colour theme and the reader's text size and line height. Settings previews a choice at once,
  * and saves or reverts it with the page's own 保存全部更改 / 放弃更改.

@@ -1,5 +1,4 @@
 import React from 'react'
-import { recordReaderDuration } from '../readerPerformance'
 import { measureNavigationAnchors, refreshNavigationAnchors, mapMinimapOffset, resolveMarkdownLayout, measureMarkdownMinimapContent, scheduleIdleMeasurement, emptyMinimapContent, type MinimapSnapshotKey } from './minimapMeasure'
 import { type MarkdownMinimapHeading, type MarkdownMinimapContent, type MarkdownMinimapGeometry, type MinimapNavigationAnchor } from './minimapTypes'
 import { paintMarkdownMinimap, renderFormulaLayer, maximumScroll, setScrollerTop, scrollScrollerTo, clamp, frameDisplayMetrics, writeFrameStyles, emptyMinimapGeometry, type DragMetrics } from './minimapPaint'
@@ -120,7 +119,6 @@ export default function MarkdownMinimap(props: {
         measurementCancelRef.current = null
         return
       }
-      const startedAt = performance.now()
       const measured = resolveMarkdownLayout(article, () => {
         const captured = measureMarkdownMinimapContent(article, scroller, rail.clientWidth, rail.clientHeight, props.yellowHighlightRanges)
         navigationRef.current = measureNavigationAnchors(article, scroller)
@@ -129,7 +127,6 @@ export default function MarkdownMinimap(props: {
       geometryRef.current = measured.geometry
       snapshotRef.current = key
       setContent(measured)
-      recordReaderDuration('minimap-measure', startedAt)
       updateFrame()
       measurementCancelRef.current = null
     }

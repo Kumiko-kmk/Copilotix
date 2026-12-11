@@ -104,7 +104,7 @@ describe('SettingsPage credential editor', () => {
     expect(screen.getByRole('region', { name: '服务连接' })).toBeTruthy()
     expect(document.querySelector('.settings-content-body > .settings-section.service-connections')).toBeTruthy()
     expect(screen.queryByText('文档解析必需')).toBeNull()
-    expect(screen.getAllByLabelText('APIKey')).toHaveLength(1)
+    expect(screen.getAllByLabelText('MinerU 解析 Token')).toHaveLength(1)
     expect(screen.queryByText('服务地址')).toBeNull()
     expect(screen.getAllByRole('button', { name: '测试连接' })).toHaveLength(1)
     expect(screen.getByRole('button', { name: '验证连接' })).toBeTruthy()

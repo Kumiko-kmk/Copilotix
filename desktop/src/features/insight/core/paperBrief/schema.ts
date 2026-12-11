@@ -8,7 +8,7 @@
  * - Structured abstracts / IMRaD for approach, evidence basis and evaluation.
  * - Toulmin's argument model for findings: claim + evidence + qualifier (strength) + scope.
  * Every finding cites excerpt ids (E1…), so a reader can check it against the paper.
- * Design notes: docs/PAPER_BRIEF_ZH.md.
+ * Design notes: docs/PAPER_INSIGHT_ZH.md.
  */
 import { z } from 'zod'
 import { ARCHIVE_LENGTHS } from './archiveLengths'
@@ -17,9 +17,6 @@ export const PAPER_BRIEF_SCHEMA_VERSION = 2
 
 export const PAPER_TYPES = ['empirical', 'method', 'theoretical', 'system', 'resource', 'review', 'position', 'case_study', 'qualitative', 'other'] as const
 export const FINDING_STRENGTHS = ['strong', 'moderate', 'limited', 'unclear'] as const
-export const FINDING_STRENGTH_LABELS: Record<typeof FINDING_STRENGTHS[number], string> = {
-  strong: '证据充分', moderate: '证据一般', limited: '证据有限', unclear: '无法判断'
-}
 export const CONTRIBUTION_KINDS = ['method', 'theory', 'empirical', 'resource', 'tool', 'synthesis', 'application', 'other'] as const
 export const CONTRIBUTION_KIND_LABELS: Record<typeof CONTRIBUTION_KINDS[number], string> = {
   method: '新方法', theory: '新理论', empirical: '新发现', resource: '数据与基准', tool: '工具与系统',
@@ -40,7 +37,6 @@ export const archiveAnalysisSchema = z.object({
   conclusions: z.array(z.object({ title: text(160), text: text(700), anchors }).strict()).min(1).max(5),
   discussion: z.object({ contribution: text(800), progress: text(800), limitations: text(800) }).strict()
 }).strict()
-export type ArchiveAnalysis = z.infer<typeof archiveAnalysisSchema>
 
 /** Only these fields are generated; legacy fields are projected locally for compatibility. */
 export const paperBriefGenerationSchema = z.object({

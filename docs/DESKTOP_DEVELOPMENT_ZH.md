@@ -52,3 +52,9 @@ Vitest ≤2 workers、Windows Playwright 每 runner 單 worker；三片由 playw
 ## 構建與文檔
 
 `pnpm desktop:build:bundles` 生成四個 bundle；僅明確要求才 `pnpm desktop:release:from-built`，詳見 [發布](DESKTOP_RELEASE_ZH.md)。Wiki 源在 docs/wiki，提交源文件不等於已發布 Wiki。安全、持久化、來源校驗、取消恢復回歸必須保留。
+
+## 待验证事项
+
+- 性能预算仍需实机验证（首屏 1.5 秒、编辑响应 100 毫秒、滚动长任务 50 毫秒）。minimap 曾测得标题位置为 15.45 px，断言为 16±0.5 px；保留原断言。
+- 检查全形标点旁的粗体、图说乱码、Zotero 导入进度和 PDF 引用注释层。拖曳排序、重新翻译、真实模型多账户切换和迁移后的真实论文流程需独立验收。曾受 Codex 批次错位影响的旧译文需在阅读器逐段重译。
+- 文库封面的可靠整图验证、完整版的卸载确认删除，以及 Lite 的交互式安装、Zotero 与真实在线服务需分别验证。旧版 1.3.0 的卸载清理失败，旧安装包需保留相应版本说明。

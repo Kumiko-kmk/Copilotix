@@ -16,6 +16,6 @@
 
 ## 按需入口
 
-- [未決事項](docs/MILESTONE_1_3_ZH.md)：含封面完整圖組門檻回歸，未修復前勿視為合法單頁。
+- [未決事項](docs/DESKTOP_DEVELOPMENT_ZH.md#待验证事项)：含封面完整圖組門檻回歸，未修復前勿視為合法單頁。
 - [架構與平台契約](docs/ARCHITECTURE_ZH.md) · [開發／測試](docs/DESKTOP_DEVELOPMENT_ZH.md) · [發布](docs/DESKTOP_RELEASE_ZH.md)
 - [專項契約與產品指南索引](docs/README.md)
