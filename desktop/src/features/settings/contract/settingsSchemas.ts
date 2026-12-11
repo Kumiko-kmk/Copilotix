@@ -96,6 +96,7 @@ export const appSettingsSchema: z.ZodType<AppSettings> = z.object({
   chatConsentProvider: paperChatProviderSchema.nullable().default(null),
   chatConsentVersion: z.number().int().min(1).max(1000).nullable().default(null),
   credentials: credentialStatusesSchema,
+  codexUnavailable: z.boolean().optional(),
   keyStatuses: keyRecord(keyStatusSchema).optional()
 }).strict().refine(
   (settings) => (settings.translationProviderOrder.find((provider) => settings.enabledTranslationProviders.includes(provider)) ?? null) === settings.translationProvider,
@@ -128,6 +129,7 @@ export const settingsUpdateSchema: z.ZodType<SettingsUpdate> = z.object({
   }).strict().optional(),
   keyMutations: keyRecord(credentialMutationSchema).optional(),
   /** Derived on read; callers that spread getSettings() may send it back, and it is dropped here. */
+  codexUnavailable: z.unknown().optional().transform(() => undefined),
   keyStatuses: z.unknown().optional().transform(() => undefined)
 }).strict().refine(
   (settings) => (settings.translationProviderOrder.find((provider) => settings.enabledTranslationProviders.includes(provider)) ?? null) === settings.translationProvider,

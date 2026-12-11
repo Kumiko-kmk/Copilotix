@@ -72,8 +72,6 @@ export const paperContextFigureResultSchema = z.object({
   /** Mentions found in the paper but left out by the context budget. */
   omittedMentions: z.number().int().min(0).max(100_000)
 }).strict()
-export type PaperContextFigure = z.infer<typeof paperContextFigureSchema>
-export type PaperContextFigureResult = z.infer<typeof paperContextFigureResultSchema>
 
 /**
  * Image input per chat model. Qwen-plus and DeepSeek Pro are text-only (docs/FIGURE_INSIGHT_ZH.md);

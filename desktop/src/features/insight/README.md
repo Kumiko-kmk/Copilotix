@@ -1,6 +1,6 @@
 # insight
 
-AI 檔案卡（paper brief，文庫詳情頁）與圖片解讀（閱讀器圖組）。生成、存儲、授權與恢復語義見 [AI 檔案卡](../../../../docs/PAPER_INSIGHT_ZH.md)、[檔案卡格式](../../../../docs/PAPER_BRIEF_ZH.md)、[圖片解讀](../../../../docs/FIGURE_INSIGHT_ZH.md)。
+AI 檔案卡（paper brief，文庫詳情頁）與圖片解讀（閱讀器圖組）。生成、存儲、授權與恢復語義見 [AI 檔案卡](../../../../docs/PAPER_INSIGHT_ZH.md)、[檔案卡格式](../../../../docs/PAPER_INSIGHT_ZH.md#四部分分析)、[圖片解讀](../../../../docs/FIGURE_INSIGHT_ZH.md)。
 
 ## 公開 API
 

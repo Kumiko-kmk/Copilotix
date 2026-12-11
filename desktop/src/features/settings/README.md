@@ -12,6 +12,8 @@
 
 左列分類、右列面板，只放標題、控件與狀態或錯誤，不加說明行；兩版共用，樣式在 `renderer/settings.css`（Lite 只在 `app/renderer/lite.css` 覆寫側欄寬與底色）。規則見 [介面偏好](../../../../docs/UI_PREFERENCES_ZH.md#设置页版式)。
 
+Main 的 ModelManager 在啟動、設定提交及憑據狀態變動時讀取設定快照；每次派工以當下的連接健康狀態計算候選順序。翻譯、問答、檔案和圖片解讀共用此清單。設定回傳可選的 codexUnavailable 表示已知不可用的本地連接；保存時丟棄此衍生欄位，舊設定可直接讀取。設定的「可用模型順序」排除已停用、缺少有效密鑰和冷卻中的服務商。
+
 ## 資料
 
 - 設定經 Core RPC `settings:*` 存入 SQLite；API Key 只在 Windows 憑據庫（`platform/credentials`），不進設定與備份。

@@ -162,7 +162,6 @@ export const ragErrorSchema = z.object({
 // ---------------------------------------------------------------------------
 
 export const scoreSourceSchema = z.enum(['lexical', 'dense', 'hybrid', 'selection', 'full-text'])
-export type ScoreSource = z.infer<typeof scoreSourceSchema>
 
 export const scoreProvenanceSchema = z.object({
   source: scoreSourceSchema,
@@ -170,7 +169,6 @@ export const scoreProvenanceSchema = z.object({
   score: z.number().finite().min(-1_000_000_000).max(1_000_000_000),
   algorithm: z.enum(['bm25', 'trigram', 'cosine', 'dot', 'rrf', 'rerank']).optional()
 }).strict()
-export type ScoreProvenance = z.infer<typeof scoreProvenanceSchema>
 
 export const citationLocatorSchema = z.object({
   documentId: uuidSchema,
@@ -228,7 +226,6 @@ export const selectionFragmentSchema = z.object({
   if (value.endOffset <= value.startOffset) context.addIssue({ code: 'custom', path: ['endOffset'], message: 'endOffset must exceed startOffset' })
   if (new Set(value.mappingIds).size !== value.mappingIds.length) context.addIssue({ code: 'custom', path: ['mappingIds'], message: 'mappingIds must be unique' })
 })
-export type SelectionFragment = z.infer<typeof selectionFragmentSchema>
 
 // ---------------------------------------------------------------------------
 // Bounded answer stream

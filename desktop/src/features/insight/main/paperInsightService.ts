@@ -1,5 +1,6 @@
 import type { ProviderKey } from '@platform/models/contract/models'
-import { ModelConnectionUnavailable } from '@platform/models/runtime/modelRuntime'
+import { BriefTiming } from './briefTiming'
+import { classifyModelFailure, ModelConnectionUnavailable } from '@platform/models/runtime/modelRuntime'
 import { z } from 'zod'
 import { lstat, open } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -10,9 +11,9 @@ import { paperBriefModelOutputSchema } from '../core/paperBrief/schema'
 import type { ModelGateway } from '@platform/models/main/modelGateway'
 import { assembleBrief, buildBriefMessages, buildBriefRepairMessage, clipPreviousAnswer, parseBriefResponse, PAPER_BRIEF_REQUEST, PAPER_BRIEF_MAX_REQUEST_BYTES, type PaperBrief } from '../core/paperBrief'
 import type { BriefContextResult, BriefAnchor } from '../core/paperBrief/contracts'
-import { paperInsightStateSchema, paperInsightRequestSchema, type PaperInsightState } from '../contract/paperInsight'
-import { resolvePaperChatModel, resolvePaperChatProvider, type PaperChatProvider } from '@features/chat/contract/paperChatSchemas'
-import type { AppSettings } from '@features/settings/contract/settingsTypes'
+import { paperInsightStateSchema, paperInsightRequestSchema, type PaperInsightState, type BriefPhase } from '../contract/paperInsight'
+import { resolvePaperChatModel, type PaperChatProvider } from '@features/chat/contract/paperChatSchemas'
+import type { ModelPlan } from '@features/settings/contract/modelRouting'
 import type { Job } from '@platform/jobs/core/jobs'
 import { ChatProviderError, abortable } from '@platform/models/main/cloudProvider'
 import type { ProviderTokenUsage } from '@features/settings/main'
@@ -47,7 +48,7 @@ export async function loadFullBriefContext(documentId: string, signal: AbortSign
 }
 
 export interface PaperInsightDependencies {
-  settings(): Promise<AppSettings>
+  plan(): Promise<ModelPlan>
   keys(provider: PaperChatProvider): Promise<readonly ProviderKey[]>
   get(documentId: string): Promise<PaperInsightState>
   listSaved?(documentIds: readonly string[]): Promise<ArchiveInsightSnapshot[]>
@@ -62,7 +63,7 @@ export interface PaperInsightDependencies {
   /** Receives only classified, log-safe failure details; never prompts, paper text or keys. */
   log?(details: Record<string, unknown>): void
 }
-type Run = { documentId: string; automatic: boolean; controller: AbortController; done: Promise<void>; finish(): void }
+type Run = { timing: BriefTiming; documentId: string; automatic: boolean; controller: AbortController; done: Promise<void>; finish(): void }
 
 const PAPER_INSIGHT_CONCURRENCY = 8
 
@@ -87,23 +88,23 @@ export class PaperInsightService {
     try { this.deps.changed(documentId, valid) } catch { /* A closed renderer must not interrupt durable generation. */ }
   }
 
-  private async authorization(selected?: PaperChatProvider) {
-    const settings = await this.deps.settings()
-    const provider = resolvePaperChatProvider(settings, selected)
-    if (!provider) return { reason: '请在设置中将已启用的 Qwen、DeepSeek 或 Codex 设为首选服务商。' } as const
-    const keys = provider === 'codex' ? [] : await this.deps.keys(provider)
-    if (provider !== 'codex' && !keys.length) return { reason: '请先在服务连接中保存模型 API Key。' } as const
-    if (provider !== 'codex' && settings.credentials[provider].state !== 'valid') return { reason: '请先在服务连接中验证模型 API Key。' } as const
-    const model = resolvePaperChatModel(provider, provider === 'codex' ? settings.codex?.chatModel : provider === 'qwen' ? settings.qwenChatModel : settings.deepseekChatModel)
-    return { settings, provider, keys, model } as const
+  private async authorization(selected?: PaperChatProvider, excluded = new Set<PaperChatProvider>()) {
+    const { settings, order } = await this.deps.plan()
+    for (const provider of order) {
+      if (excluded.has(provider) || selected && selected !== provider) continue
+      const keys = provider === 'codex' ? [] : await this.deps.keys(provider)
+      if (provider !== 'codex' && !keys.length) continue
+      const model = resolvePaperChatModel(provider, provider === 'codex' ? settings.codex?.chatModel : provider === 'qwen' ? settings.qwenChatModel : settings.deepseekChatModel)
+      return { settings, provider, keys, model } as const
+    }
+    return { reason: '当前没有可用模型。请在服务连接中启用服务商并验证密钥，或检查连接冷却状态。' } as const
   }
 
-  /** Next enabled Qwen/DeepSeek in the translation order with a saved, valid key; used after Codex exhausts its retries. */
-  private async fallbackProvider(): Promise<PaperChatProvider | undefined> {
-    for (const id of (await this.deps.settings()).translationProviderOrder) {
-      if ((id === 'qwen' || id === 'deepseek') && (await this.authorization(id)).reason === undefined) return id
-    }
-    return undefined
+  private phase(run: Run, phase: BriefPhase, attempt = run.timing.progress.attempt, repair = run.timing.progress.repair): void {
+    const elapsed = run.timing.enter(phase)
+    this.deps.log?.({ documentId: run.documentId, status: 'phase', ...elapsed })
+    Object.assign(run.timing.progress, { attempt, repair })
+    this.emit(run.documentId, { status: 'generating', progress: { ...run.timing.progress } })
   }
 
   list(documentIds: readonly string[]): Promise<ArchiveInsightSnapshot[]> {
@@ -119,7 +120,8 @@ export class PaperInsightService {
 
   async get(documentId: string): Promise<PaperInsightState> {
     paperInsightRequestSchema.parse({ documentId })
-    if (this.runs.has(documentId)) return { status: 'generating' }
+    const run = this.runs.get(documentId)
+    if (run) return { status: 'generating', progress: { ...run.timing.progress } }
     try {
       const stored = await this.deps.get(documentId)
       if (stored.status === 'ready') return stored
@@ -135,10 +137,10 @@ export class PaperInsightService {
     if (this.destroyed || this.paused || this.blocked.has(documentId) || !this.deps.canStart()) throw new Error('文库正在维护或退出，请稍后再试。')
     if (this.runs.size >= 200) throw new Error('待生成解读过多，请稍后重试。')
     let finish!: () => void
-    const run: Run = { documentId, automatic, controller: new AbortController(), done: new Promise<void>((resolve) => { finish = resolve }), finish: () => finish() }
+    const run: Run = { timing: new BriefTiming(), documentId, automatic, controller: new AbortController(), done: new Promise<void>((resolve) => { finish = resolve }), finish: () => finish() }
     this.runs.set(documentId, run)
     this.queue.push(run)
-    this.emit(documentId, { status: 'generating' })
+    this.emit(documentId, { status: 'generating', progress: { ...run.timing.progress } })
     this.pump()
   }
 
@@ -186,53 +188,63 @@ export class PaperInsightService {
     const signal = controller.signal
     // The detailed brief streams up to ~6000 output tokens; allow for slow provider periods.
     const timer = setTimeout(() => controller.abort(new Error('timeout')), 600_000)
-    const started = Date.now()
+    const tried = new Set<PaperChatProvider>()
     let stage = 'prepare', provider: PaperChatProvider | undefined, attempts = 0
+    const report = (status: string) => this.deps.log?.({ documentId, status, provider, attempts, ...run.timing.snapshot() })
     let problems: string[] | undefined
     try {
       signal.throwIfAborted()
+      this.phase(run, 'stored')
       const stored = await this.deps.get(documentId)
       signal.throwIfAborted()
-      if (run.automatic && stored.status === 'ready' && !stored.stale) { this.emit(documentId, stored); return }
+      if (run.automatic && stored.status === 'ready' && !stored.stale) { report('already-ready'); this.emit(documentId, stored); return }
+      this.phase(run, 'routing')
       let auth = await this.authorization()
       signal.throwIfAborted()
-      if (auth.reason !== undefined) { this.emit(documentId, { status: 'unavailable', reason: auth.reason }); return }
+      if (auth.reason !== undefined) { report('unavailable'); this.emit(documentId, { status: 'unavailable', reason: auth.reason }); return }
       stage = 'context'
+      this.phase(run, 'context')
       const context = await this.deps.context(documentId, signal)
       if (context.documentId !== documentId) throw new Error('scope mismatch')
       const messages = buildBriefMessages(context.context)
       let selected: PaperChatProvider | undefined
       // The fallback provider starts from a clean prompt with its own repair attempt.
       const switchTo = (next: PaperChatProvider, category: string): void => {
-        this.deps.log?.({ documentId, status: 'fallback', from: 'codex', to: next, category, ...(problems ? { problems } : {}) })
+        this.deps.log?.({ documentId, status: 'fallback', from: provider, to: next, category, ...(problems ? { problems } : {}) })
         selected = next
-        messages.splice(0, messages.length, ...buildBriefMessages(context.context))
+        messages.splice(2)
       }
       for (let attempt = 0; attempt < 2; attempt++) {
         // Recheck credentials and configuration after queue/context work and before retries.
-        auth = await this.authorization(selected)
+        this.phase(run, 'routing')
+        auth = await this.authorization(selected, tried)
         signal.throwIfAborted()
-        if (auth.reason !== undefined) { this.emit(documentId, { status: 'unavailable', reason: auth.reason }); return }
-        stage = 'generate'; provider = auth.provider; attempts = attempt + 1
-        const streamAuth = auth
+        if (auth.reason !== undefined) { report('unavailable'); this.emit(documentId, { status: 'unavailable', reason: auth.reason }); return }
+        stage = 'generate'; provider = auth.provider; attempts++
+        selected = provider
+        this.phase(run, 'modelQueue', attempts, attempt > 0)
         let answer = ''
         let usage: Awaited<ReturnType<PaperInsightDependencies['stream']>>
-        try { usage = await withBriefTransportRetry(() => {
-          answer = ''
-          return this.deps.stream({
-          provider: streamAuth.provider, model: streamAuth.model, keys: streamAuth.keys,
-          baseUrl: streamAuth.provider === 'qwen' ? streamAuth.settings.qwenBaseUrl : streamAuth.settings.deepseekBaseUrl,
-          signal, messages, purpose: 'brief', lane: 'background', firstByteMs: 120_000, ...(streamAuth.provider === 'codex' ? { effort: 'medium' as const, outputSchema: z.toJSONSchema(paperBriefModelOutputSchema) } : {}), ...PAPER_BRIEF_REQUEST, maxRequestBytes: PAPER_BRIEF_MAX_REQUEST_BYTES,
-          onDelta: (delta) => {
-            signal.throwIfAborted()
-            if (answer.length + delta.length > 32_768) throw new Error('output budget exceeded')
-            answer += delta
-          }
+        try {
+          usage = await this.deps.stream({
+            provider: auth.provider, model: auth.model, keys: auth.keys,
+            baseUrl: auth.provider === 'qwen' ? auth.settings.qwenBaseUrl : auth.settings.deepseekBaseUrl,
+            signal, messages, purpose: 'brief', lane: 'background', firstByteMs: 120_000, ...(auth.provider === 'codex' ? { effort: 'medium' as const, outputSchema: z.toJSONSchema(paperBriefModelOutputSchema) } : {}), ...PAPER_BRIEF_REQUEST, maxRequestBytes: PAPER_BRIEF_MAX_REQUEST_BYTES,
+            onDispatch: () => this.phase(run, 'firstText'),
+            onDelta: (delta) => {
+              signal.throwIfAborted()
+              if (!answer && delta) this.phase(run, 'writing')
+              if (answer.length + delta.length > 32_768) throw new Error('output budget exceeded')
+              answer += delta
+            }
           })
-        }, auth.provider, signal) } catch (error) {
-          // Codex already backed off and retried; an oversized paper would not fit a smaller model either.
-          const next = auth.provider === 'codex' && !answer && !signal.aborted && !(error instanceof CodexGenerationError && error.code === 'RAG_LIMIT_EXCEEDED') &&
-            (error instanceof ModelConnectionUnavailable || error instanceof CodexGenerationError || codexFailure(error).retryable) ? await this.fallbackProvider() : undefined
+        } catch (error) {
+          // Change recipient only before any output, for a failed connection or credential.
+          tried.add(auth.provider)
+          const recoverable = error instanceof ModelConnectionUnavailable ||
+            (error instanceof CodexGenerationError ? error.code !== 'RAG_LIMIT_EXCEEDED' :
+              ['credentials', 'transient'].includes(classifyModelFailure(error)) || codexFailure(error).retryable)
+          const next = !answer && !signal.aborted && recoverable ? (await this.authorization(undefined, tried)).provider : undefined
           if (!next) throw error
           switchTo(next, failureCategory(error)); attempt = -1
           continue
@@ -240,7 +252,17 @@ export class PaperInsightService {
         if (usage) await this.deps.recordUsage(auth.provider, usage).catch(() => undefined)
         signal.throwIfAborted()
         stage = 'parse'
-        const parsed = parseBriefResponse(answer, { lengths: attempt === 0, requireAnalysis: true })
+        this.phase(run, 'checking')
+        this.deps.log?.({ documentId, status: 'model-response', provider, model: auth.model, attempt: attempts,
+          repair: attempt > 0, outputChars: answer.length, ...run.timing.snapshot() })
+        let parsed = parseBriefResponse(answer, { lengths: attempt === 0, requireAnalysis: true })
+        if (parsed.ok) {
+          const ids = new Set(context.context.excerpts.map(excerpt => excerpt.id))
+          const invalid = parsed.content.analysis?.conclusions.flatMap((point, index) =>
+            point.anchors.length && point.anchors.every(id => ids.has(id)) ? [] :
+              [`analysis.conclusions.${index}.anchors：请引用实际支持本结论的原文分块编号`]) ?? []
+          if (invalid.length) parsed = { ok: false, problems: invalid }
+        }
         if (!parsed.ok) {
           problems = problemFields(parsed.problems)
           if (attempt === 0) {
@@ -248,7 +270,8 @@ export class PaperInsightService {
             continue
           }
           // The strict length contract can defeat one model; another enabled provider gets a full try.
-          const next = auth.provider === 'codex' && !signal.aborted ? await this.fallbackProvider() : undefined
+          tried.add(auth.provider)
+          const next = auth.provider === 'codex' && !signal.aborted ? (await this.authorization(undefined, tried)).provider : undefined
           if (!next) throw new Error('invalid structured response')
           switchTo(next, 'invalid-structured-response'); attempt = -1
           continue
@@ -262,13 +285,15 @@ export class PaperInsightService {
         signal.throwIfAborted()
         // Await atomic write even when cancellation arrives during commit, then report actual disk state.
         stage = 'save'
+        this.phase(run, 'saving')
         await this.deps.save(documentId, brief, anchors)
         this.emit(documentId, await this.deps.get(documentId))
+        report('completed')
         return
       }
     } catch (error) {
       const reason: unknown = signal.reason
-      this.deps.log?.({ documentId, status: signal.aborted ? 'cancelled' : 'failed', stage, provider, attempts, durationMs: Date.now() - started,
+      this.deps.log?.({ documentId, status: signal.aborted ? 'cancelled' : 'failed', stage, provider, attempts, ...run.timing.snapshot(),
         category: signal.aborted ? (reason instanceof Error && reason.message === 'timeout' ? 'timeout' : 'cancelled') : failureCategory(error),
         ...(stage === 'parse' && problems ? { problems } : {}) })
       if (signal.aborted) {
@@ -293,6 +318,7 @@ export class PaperInsightService {
     run.controller.abort()
     const queued = this.queue.indexOf(run)
     if (queued >= 0) {
+      this.deps.log?.({ documentId, status: 'cancelled', stage: 'queued', ...run.timing.snapshot() })
       this.queue.splice(queued, 1)
       this.runs.delete(documentId)
       this.emit(documentId, { status: 'failed', error: '生成已取消，可重新生成。' })
@@ -304,12 +330,12 @@ export class PaperInsightService {
     this.recovery?.controller.abort()
     for (const run of [...this.runs.values()]) this.cancel(run.documentId)
   }
-  async pause(): Promise<void> {
-    this.paused = true
+  async cancelAndSettle(): Promise<void> {
     const recovery = this.recovery
     this.cancelAll()
     await Promise.all([...this.runs.values()].map((run) => run.done).concat(recovery ? [recovery.done.catch(() => undefined)] : []))
   }
+  async pause(): Promise<void> { this.paused = true; await this.cancelAndSettle() }
   resume(): void { if (!this.destroyed) { this.paused = false; this.pump() } }
   async dispose(): Promise<void> { this.destroyed = true; await this.pause() }
   async deleteDocument<T>(documentId: string, remove: () => Promise<T>): Promise<T> {
@@ -326,15 +352,8 @@ export class PaperInsightService {
     if (!['translate', 'parse'].includes(job.kind) || job.status !== 'succeeded' || !this.deps.canStart() || this.paused || this.destroyed) return
     // Full original text is ready after parsing: analysis overlaps translation.
     // The translation event also recovers older imports and failed generation.
-    if (job.kind === 'parse' || job.kind === 'translate') await this.generate(job.documentId, true)
-    else this.emit(job.documentId, await this.get(job.documentId))
+    await this.generate(job.documentId, true)
   }
-}
-
-/** Network retries are bounded separately from the one structured-output repair. */
-async function withBriefTransportRetry<T>(operation: () => Promise<T>, _provider: PaperChatProvider, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted()
-  return operation()
 }
 
 /** Field paths and display lengths from parser hints (e.g. "analysis.abstract:178"); never generated text. */

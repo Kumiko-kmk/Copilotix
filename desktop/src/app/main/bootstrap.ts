@@ -82,11 +82,15 @@ export async function bootstrap(): Promise<void> {
     }
   })
   startup.phase = 'settings-init'
-  await settings.initialize()
   const logger = new JsonLineLogger(join(userData, 'copilotix-desktop.log'))
   const usageAnalytics = new UsageAnalyticsService(join(userData, 'usage-analytics-v1.json'))
   sharedModelRuntime.onUsage(result => usageAnalytics.recordTokens(result.provider, result.usage!))
   const codex = new CodexRuntime(join(userData, 'codex-runtime'), async () => (await settings.get()).codex ?? DEFAULT_CODEX_SETTINGS, (event, details) => logger.info(event, details))
+  settings.models.codexAvailable = async current => {
+    const status = await codex.cached(current.codex ?? DEFAULT_CODEX_SETTINGS)
+    return !status || status.state === 'ready'
+  }
+  await settings.initialize()
   services.codex = codex
   // Any feature's 401/403 marks only the rejected key invalid; the others stay in rotation.
   sharedModelRuntime.onCredentialRejected(connectionId => settings.invalidateKey(connectionId))
@@ -95,7 +99,7 @@ export async function bootstrap(): Promise<void> {
   const providerKeys = (provider: 'qwen' | 'deepseek' | 'codex') => provider === 'codex' ? Promise.resolve([]) : settings.providerKeys(provider)
   const canStartBackground = (): boolean => !libraryGate.busy && !libraryGate.restarting && !appShell.isQuitting
   const figureInsight = new FigureInsightService({
-    settings: () => settings.get(),
+    plan: () => settings.models.get(),
     keys: providerKeys,
     descriptor: (request, signal) => utility.request('compute:figure-insight-descriptor', request, { signal, timeoutMs: 30_000 }),
     get: request => utility.request('figureInsight:get', request),
@@ -121,7 +125,7 @@ export async function bootstrap(): Promise<void> {
     saveSession: (documentId, session) => utility.request('chat:save-session', { documentId, session }),
     deleteTurn: (request) => utility.request('chat:delete-turn', request),
     clear: (documentId) => utility.request('chat:clear', { documentId }),
-    settings: () => settings.get(),
+    plan: () => settings.models.get(),
     keys: providerKeys,
     buildContext: (request, signal) => utility.request('chat:build-context', request, { signal, timeoutMs: 10_000 }),
     stream: (input) => modelGateway.stream(input),
@@ -140,7 +144,7 @@ export async function bootstrap(): Promise<void> {
   })
   services.paperChat = paperChat
   const paperInsight = new PaperInsightService({
-    settings: () => settings.get(),
+    plan: () => settings.models.get(),
     keys: providerKeys,
     get: (documentId) => utility.request('insight:get', { documentId }),
     listSaved: documentIds => utility.request('insight:list', { documentIds: [...documentIds] }, { timeoutMs: 30_000 }),
@@ -205,7 +209,7 @@ export async function bootstrap(): Promise<void> {
     maintenance: {
       pause: async () => { await paperInsight.pause(); await figureInsight.pause() },
       settle: () => paperChat.settle(),
-      resume: () => { paperInsight.resume(); figureInsight.resume(); recoverPaperInsight() }
+      resume: () => { paperInsight.resume(); figureInsight.resume(); void settings.models.refresh().then(recoverPaperInsight).catch(() => logger.info('paper-insight', { status: 'recovery-stopped' })) }
     },
     deleteDocument: (documentId, deleteFiles) => figureInsight.deleteDocument(documentId, () => paperInsight.deleteDocument(documentId, async () => {
       await paperChat.settleDocument(documentId)
@@ -233,7 +237,15 @@ export async function bootstrap(): Promise<void> {
         || before.translationProvider !== next.translationProvider
         || before.qwenChatModel !== next.qwenChatModel
         || before.deepseekChatModel !== next.deepseekChatModel
-        || keysChanged) { paperInsight.cancelAll(); figureInsight.cancelAll() }
+        || JSON.stringify(before.codex) !== JSON.stringify(next.codex)
+        || before.credentials.qwen.state !== next.credentials.qwen.state
+        || before.credentials.deepseek.state !== next.credentials.deepseek.state
+        || JSON.stringify(before.modelConnections) !== JSON.stringify(next.modelConnections)
+        || keysChanged) {
+        figureInsight.cancelAll()
+        void paperInsight.cancelAndSettle().then(recoverPaperInsight)
+          .catch(() => logger.info('paper-insight', { status: 'recovery-stopped' }))
+      }
     },
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog(dialogParent(), { properties: ['openDirectory', 'createDirectory'] })
@@ -288,6 +300,9 @@ export async function bootstrap(): Promise<void> {
     pathPolicy,
     logger,
     usageAnalytics,
+    onTextReady: __COPILOTIX_LITE__ ? undefined : documentId => {
+      void paperInsight.generate(documentId, true).catch(() => logger.info('paper-insight', { documentId, status: 'start-deferred' }))
+    },
     concurrency: {
       upload: jobScheduler.getConcurrency().upload,
       download: jobScheduler.getConcurrency().normalize,

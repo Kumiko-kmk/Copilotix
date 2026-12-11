@@ -167,14 +167,6 @@ export function resolveMarkdownEdits(blocks: readonly EditableBlock[], file: Mar
   return { byIndex, orphans }
 }
 
-/** Parsed blocks with the user's original-text edits applied; deleted blocks are flagged, not removed. */
-export function effectiveOriginalBlocks<T extends EditableBlock>(blocks: readonly T[], byIndex: ReadonlyMap<number, ResolvedEntry>): Array<T & { deleted: boolean; edited: boolean }> {
-  return blocks.map((block, index) => {
-    const entry = byIndex.get(index)
-    return { ...block, markdown: entry?.original?.markdown ?? block.markdown, deleted: Boolean(entry?.deletedAt), edited: Boolean(entry?.original) }
-  })
-}
-
 /** Joins what the reader shows: deleted blocks out, edits in. */
 export function joinVisibleBlocks(blocks: ReadonlyArray<{ markdown: string; deleted?: boolean }>): string {
   const visible = blocks.filter(block => !block.deleted).map(block => block.markdown.trimEnd())

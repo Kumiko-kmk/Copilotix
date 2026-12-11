@@ -44,7 +44,7 @@ describe("credentialGate", () => {
       const settings = appSettings({ state })
       const runner = new TranslationJobRunner({
         repository: { getTask: async () => task } as never,
-        settingsService: { get: async () => settings, providerKeys: async () => [] } as never,
+        settingsService: { models: { get: async () => ({ settings, order: [] }) }, providerKeys: async () => [] } as never,
         fetcher,
         compute: {} as never,
         pathPolicy: new PathPolicy()

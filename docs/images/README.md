@@ -11,6 +11,12 @@
 | `library-management.png` | 设置 → 文件存储 → 文档库管理的实际界面，使用临时测试文档库 | [文档库维护](../LIBRARY_MANAGEMENT_ZH.md) |
 | `pdf-structure-source.png` | PDF 解析为 Markdown、图片与来源定位的流程示意图 | Wiki 服务配置 |
 | `local-paper-files-1.1.0.png` | 文献目录、聊天记录、结果 ZIP 与独立数据库的目录示意图 | Wiki 本地数据与导出 |
-| `screenshots/` | 实际运行截图，见 [截图说明](screenshots/README.md) | Wiki |
+| `screenshots/` | 实际运行截图，见 [截图说明](#截图来源) | Wiki |
 
-三张架构图由内置 imagegen 生成，按 `docs/ARCHITECTURE_ZH.md`、`features/document/README.md` 和 `platform/models/README.md` 校对，用于说明架构，不是界面截图；[提示词与校对记录](architecture-prompts.md)。示意图须与应用截图分别标注。
+## 架构图
+
+三张架构图由 imagegen 于 2026-11-09 生成。校对来源为进程与资源协议、文档模型和模型连接契约。图示用于说明实现，实际交互以运行截图为准。
+
+## 截图来源
+
+screenshots/library-1.2.0.png 录自 2026-10-18 的隔离文库，示例论文为《Factorized Fourier Neural Operators》。另外三张工作台截图录自 2026-10-07 的 1.1.0 版本，使用公开论文《Attention Is All You Need》。问答框中的问题是未发送的草稿。

@@ -100,6 +100,7 @@ export function useArchiveCatalog(documents: readonly CatalogPaper[], source?: P
     const stop = source.subscribe((id, state) => {
       const paper = currentDocuments.current.get(id)
       if (!paper) return
+      if (state.status === 'generating' && state.progress && state.progress.phase !== 'queued') return
       events.current.set(id, (events.current.get(id) ?? 0) + 1)
       acceptArchiveInsight(client, id, state)
       const previous = cache.get(id)

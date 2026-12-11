@@ -22,9 +22,22 @@ export const paperInsightSchema = paperInsightContentSchema.extend({
   generatedAt: z.iso.datetime(), sourceRevision: text(512)
 }).strict()
 export type PaperInsight = z.infer<typeof paperInsightSchema>
+export const briefPhaseLabels = {
+  queued: '等待档案生成名额', stored: '检查已有档案', routing: '选择可用模型', context: '读取并准备论文全文',
+  modelQueue: '等待模型连接', firstText: '等待模型首段正文', writing: '生成中文档案',
+  checking: '校验结构与原文证据', saving: '保存并回读档案'
+} as const
+export type BriefPhase = keyof typeof briefPhaseLabels
+const progressSchema = z.object({
+  phase: z.enum(Object.keys(briefPhaseLabels) as [BriefPhase, ...BriefPhase[]]),
+  startedAt: z.number().int().nonnegative(), phaseStartedAt: z.number().int().nonnegative(),
+  attempt: z.number().int().nonnegative(), repair: z.boolean()
+}).strict()
+export type BriefProgress = z.infer<typeof progressSchema>
+
 export const paperInsightStateSchema = z.union([
   z.object({ status: z.literal('missing') }).strict(),
-  z.object({ status: z.literal('generating') }).strict(),
+  z.object({ status: z.literal('generating'), progress: progressSchema.optional() }).strict(),
   z.object({ status: z.literal('ready'), insight: paperInsightSchema, stale: z.boolean() }).strict(),
   z.object({ status: z.literal('ready'), brief: paperBriefSchema, anchors: briefAnchorsSchema, stale: z.boolean(), promptOutdated: z.boolean() }).strict(),
   z.object({ status: z.literal('failed'), error: text(1024) }).strict(),

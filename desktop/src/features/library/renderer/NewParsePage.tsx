@@ -3,7 +3,8 @@ import { ArrowRightOutlined, FilePdfOutlined, LoadingOutlined } from '@ant-desig
 import { Alert, Button, Checkbox, Modal, Radio, Tag, message } from 'antd'
 import { MAX_PDF_BYTES, MAX_PDF_PAGES } from '../contract/pdfLimits'
 import { MAX_PDF_CROP_BYTES, type ImportFileOptions } from '../contract/pdfImport'
-import { TRANSLATION_PROVIDER_LABELS, executableProviderOrder } from '@features/translation/contract/providerPolicy'
+import { availableModelOrder } from '@features/settings/contract/modelRouting'
+import { TRANSLATION_PROVIDER_LABELS } from '@features/translation/contract/providerPolicy'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
 import type { TranslationProviderId } from '@features/document/contract/translation'
 import type { DocumentSummary } from '../contract/documentSchemas'
@@ -263,7 +264,7 @@ export default function NewParsePage(props: {
             className="token-required"
             type="error"
             showIcon
-            message="Parser API Token 验证失败"
+            message={props.settings.credentials.parser.message ?? 'MinerU 解析 Token 验证失败'}
             description={<Button type="link" onClick={props.onOpenSettings}>前往系统设置重新验证</Button>}
           />
         ) : null}
@@ -375,7 +376,7 @@ function inspectionProblem(inspection: PdfFileInspection): string {
 
 /** The service and model translation starts with, then the ones failed blocks fall back to. */
 function translationPlan(settings: AppSettings): { primary: string | null; fallbacks: string[] } {
-  const order = executableProviderOrder(settings.translationProviderOrder, settings.enabledTranslationProviders, settings.credentials)
+  const order = availableModelOrder(settings)
   const describe = (provider: TranslationProviderId): string => {
     const model = provider === 'qwen' ? settings.qwenModel
       : provider === 'deepseek' ? settings.deepseekModel

@@ -245,10 +245,12 @@ describe("installedElectronDist", () => {
       await expect(resolveInstalledElectronDist({ COPILOTIX_USE_INSTALLED_ELECTRON: 'true' })).rejects.toThrow('must be 1')
     })
 
-    it('resolves and verifies the installed pinned distribution', async () => {
+    it('accepts an installed Windows distribution and rejects the native macOS or Linux distribution', async () => {
       const require = createRequire(import.meta.url)
       const expected = await realpath(join(dirname(require.resolve('electron/package.json')), 'dist'))
-      expect(await resolveInstalledElectronDist({ COPILOTIX_USE_INSTALLED_ELECTRON: '1' })).toBe(expected)
+      const resolved = resolveInstalledElectronDist({ COPILOTIX_USE_INSTALLED_ELECTRON: '1' })
+      if (process.platform === 'win32') await expect(resolved).resolves.toBe(expected)
+      else await expect(resolved).rejects.toMatchObject({ code: 'ENOENT', path: join(expected, 'electron.exe') })
     })
   })
 })

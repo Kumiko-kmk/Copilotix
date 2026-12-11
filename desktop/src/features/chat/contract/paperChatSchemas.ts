@@ -1,3 +1,4 @@
+import { availableModelOrder } from '@features/settings/contract/modelRouting'
 import { z } from 'zod'
 import { citationLocatorSchema, ragQuerySchema, ragUuidSchema, ragWireByteLength, selectionFragmentSchema, scoreProvenanceSchema } from './ragSchemas'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
@@ -14,8 +15,12 @@ export const deepseekChatModelSchema = z.enum(['deepseek-flash', 'deepseek-v4-pr
 export const supportedChatModelSchema = chatModelSchema
 export const contentIdentitySchema = citationLocatorSchema.shape.contentRevisionId
 // Follow the existing translation configuration; the legacy chatProvider is ignored.
-export function resolvePaperChatProvider(settings: Pick<AppSettings, 'translationProvider' | 'enabledTranslationProviders'>, selected?: PaperChatProvider): PaperChatProvider | null {
-  const provider = selected ?? settings.translationProvider
+export function resolvePaperChatProvider(settings: AppSettings, selected?: PaperChatProvider, order = availableModelOrder(settings)): PaperChatProvider | null {
+  // An explicit chat selection stays pinned. If every candidate is unavailable, the
+  // configured service still supplies its actionable credential error in the chat UI.
+  const preferred = settings.translationProvider
+  if (!selected && (!preferred || !settings.enabledTranslationProviders.includes(preferred))) return null
+  const provider = selected ?? (order.find(id => id === preferred) ?? order[0] ?? preferred)
   return (provider === 'qwen' || provider === 'deepseek' || provider === 'codex') && settings.enabledTranslationProviders.includes(provider) ? provider : null
 }
 export const PAPER_CHAT_MODELS: Record<PaperChatProvider, readonly string[]> = {

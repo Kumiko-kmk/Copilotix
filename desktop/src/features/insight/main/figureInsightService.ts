@@ -8,12 +8,12 @@ import { FIGURE_INSIGHT_MAX_REQUEST_BYTES, figureInsightContentSchema, figureIns
   type FigureInsightSave, type FigureInsightState } from '../contract/figureInsight'
 import { buildFigureInsightMessages } from '../core/figureInsightPrompt'
 import { resolvePaperChatProvider, type PaperChatProvider } from '@features/chat/contract/paperChatSchemas'
-import type { AppSettings } from '@features/settings/contract/settingsTypes'
+import type { ModelPlan } from '@features/settings/contract/modelRouting'
 import { abortable } from '@platform/models/main/cloudProvider'
 import type { ProviderTokenUsage } from '@features/settings/main'
 
 export interface FigureInsightDependencies {
-  settings(): Promise<AppSettings>
+  plan(): Promise<ModelPlan>
   keys(provider: PaperChatProvider): Promise<readonly ProviderKey[]>
   descriptor(request: FigureInsightRequest, signal: AbortSignal): Promise<FigureInsightDescriptor>
   get(request: FigureInsightRequest): Promise<FigureInsightState>
@@ -88,8 +88,9 @@ export class FigureInsightService {
   }
 
   private async authorize() {
-    const settings = await this.deps.settings(), provider = resolvePaperChatProvider(settings)
-    if (!provider) throw new FigureAuthorizationError('请启用 Qwen、DeepSeek 或 Codex 服务。')
+    const { settings, order } = await this.deps.plan()
+    const provider = resolvePaperChatProvider(settings, undefined, order)
+    if (!provider || !order.includes(provider)) throw new FigureAuthorizationError('请启用 Qwen、DeepSeek 或 Codex 服务。')
     const keys = provider === 'codex' ? [] : await this.deps.keys(provider)
     if (provider !== 'codex' && (!keys.length || settings.credentials[provider].state !== 'valid')) throw new FigureAuthorizationError('请先保存并验证模型 API Key。')
     const name = resolveFigureInsightModel(provider, provider === 'codex' ? settings.codex?.chatModel ?? 'default' : provider === 'qwen' ? settings.qwenChatModel : settings.deepseekChatModel)

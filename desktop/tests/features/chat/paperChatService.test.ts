@@ -1,3 +1,4 @@
+import { availableModelOrder } from '@features/settings/contract/modelRouting'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@features/settings/contract/defaultSettings'
@@ -22,7 +23,7 @@ function setup() {
     saveSession: vi.fn<PaperChatDependencies['saveSession']>(async () => ({ saved: true })),
     deleteTurn: vi.fn<PaperChatDependencies['deleteTurn']>(async () => ({ deleted: true })),
     clear: vi.fn<PaperChatDependencies['clear']>(async () => ({ cleared: true })),
-    settings: vi.fn(async () => settings), keys: vi.fn(async () => [providerKey('private key')]), buildContext: vi.fn(async () => context),
+    plan: vi.fn(async () => ({ settings, order: availableModelOrder(settings) })), keys: vi.fn(async () => [providerKey('private key')]), buildContext: vi.fn(async () => context),
     stream: vi.fn<PaperChatDependencies['stream']>(async ({ onDelta }) => { onDelta('private answer [E1] [E99]'); return { promptTokens: 3, completionTokens: 4, totalTokens: 7 } }),
     recordUsage: vi.fn(async () => undefined), log: vi.fn()
   }

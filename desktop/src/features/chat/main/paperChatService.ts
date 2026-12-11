@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import { PAPER_CHAT_DEFAULT_BUDGET, PAPER_CHAT_MODELS, paperChatAskRequestSchema, paperContextResultSchema, resolvePaperChatProvider, resolvePaperChatModel, type PaperChatAskRequest, type PaperChatProvider, type PaperContext, type PaperContextRequest } from '../contract/paperChatSchemas'
 import { canTransitionRagStreamEvent, citationSchema, ragErrorCodeSchema, ragStreamEventSchema, RAG_MAX_STREAM_DELTA_CHARS, type RagStreamEvent, type RagStreamEventType, type RagErrorCode } from '../contract/ragSchemas'
+import type { ModelPlan } from '@features/settings/contract/modelRouting'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
 import { paperChatTurnSelections, type StoredPaperChatTurn, type PaperChatDeleteTurnRequest, type PaperChatLoadRequest, type PaperChatPage, type PaperChatSession } from '../contract/paperChatStorageSchemas'
 import type { ProviderTokenUsage } from '@features/settings/main'
@@ -26,7 +27,7 @@ export interface PaperChatDependencies {
   saveSession(documentId: string, session: PaperChatSession): Promise<{ saved: true }>
   deleteTurn(request: PaperChatDeleteTurnRequest): Promise<{ deleted: true }>
   clear(documentId: string): Promise<{ cleared: true }>
-  settings(): Promise<AppSettings>
+  plan(): Promise<ModelPlan>
   /** Verified keys in request order; the shared runtime falls back across them. */
   keys(provider: PaperChatProvider): Promise<readonly ProviderKey[]>
   buildContext(request: PaperContextRequest, signal: AbortSignal): Promise<PaperContext>
@@ -78,14 +79,16 @@ export class PaperChatService {
   async ask(raw: PaperChatAskRequest, send: (event: RagStreamEvent) => void): Promise<{ requestId: string; createdAt?: string }> {
     const request = paperChatAskRequestSchema.parse(raw)
     if (this.destroyed) throw new ChatProviderError('RAG_CANCELLED', '问答窗口已关闭')
-    const settings = await this.deps.settings()
-    const provider = resolvePaperChatProvider(settings, request.provider)
+    const plan = await this.deps.plan()
+    const settings = { ...plan.settings }
+    const provider = resolvePaperChatProvider(settings, request.provider, plan.order)
     if (!provider) throw new ChatProviderError('CHAT_PROVIDER_REQUIRED', '请启用 Qwen、DeepSeek 或 Codex，并在问答中选择服务商')
     const model = request.model ?? resolvePaperChatModel(provider, provider === 'codex' ? settings.codex?.chatModel : provider === 'qwen' ? settings.qwenChatModel : settings.deepseekChatModel)
     if (provider !== 'codex' && !PAPER_CHAT_MODELS[provider].includes(model)) throw new ChatProviderError('RAG_INVALID_STATE', '请选择当前服务商支持的问答模型')
     const keys = provider === 'codex' ? [] : await this.deps.keys(provider)
     if (provider !== 'codex' && !keys.length) throw new ChatProviderError('CHAT_CREDENTIALS_REQUIRED', '请先保存模型 API Key')
     if (provider !== 'codex' && settings.credentials[provider].state !== 'valid') throw new ChatProviderError('CHAT_CREDENTIAL_UNVERIFIED', '请先验证模型 API Key')
+    if (!plan.order.includes(provider)) throw new ChatProviderError('CHAT_PROVIDER_REQUIRED', '所选模型当前不可用，请检查服务连接')
     const figures = await this.resolveFigures(request, provider, model)
     if (this.destroyed) throw new ChatProviderError('RAG_CANCELLED', '问答窗口已关闭')
     let previousRun = this.byDocument.get(request.documentId)
@@ -256,9 +259,10 @@ export class PaperChatService {
       if (context.documentId !== request.documentId) throw new ChatProviderError('QUERY_SCOPE_INVALID', '论文证据范围不一致')
       run.emit({ type: 'evidence-ready', resultCount: context.evidence.length })
       // Recheck authorization after asynchronous retrieval / queueing.
-      const latest = await abortable(this.deps.settings(), signal)
-      if (resolvePaperChatProvider(latest, request.provider) !== provider) throw new ChatProviderError('CHAT_PROVIDER_REQUIRED', '服务商已变更，请重新选择')
+      const { settings: latest, order } = await abortable(this.deps.plan(), signal)
+      if ((!request.provider && latest.translationProvider !== settings.translationProvider) || resolvePaperChatProvider(latest, request.provider, order) !== provider) throw new ChatProviderError('CHAT_PROVIDER_REQUIRED', '服务商已变更，请重新选择')
       if (provider !== 'codex' && latest.credentials[provider].state !== 'valid') throw new ChatProviderError('CHAT_CREDENTIAL_UNVERIFIED', '模型凭据已变更，请重新验证')
+      if (!order.includes(provider)) throw new ChatProviderError('CHAT_PROVIDER_REQUIRED', '所选模型当前不可用，请检查服务连接')
       const figures = await this.loadFigureImages(run.figures, signal)
       const usage = await abortable(this.deps.stream({
         lane: 'interactive', provider, baseUrl: provider === 'qwen' ? settings.qwenBaseUrl : settings.deepseekBaseUrl, model, keys,

@@ -71,6 +71,20 @@ describe('multiple model keys', () => {
   })
 })
 
+it('builds the shared order on startup and refreshes it when keys, priority or validation change', async () => {
+  const { service } = fixture({})
+  await service.initialize()
+  expect((await service.models.get()).order).toEqual([])
+  const first = await service.save({ ...update([]), credentialMutations: { deepseek: { action: 'set', value: 'test-deepseek' } } })
+  expect((await service.models.get()).order).toEqual(['deepseek'])
+  const second = await service.save({ ...first.settings, credentialMutations: { qwen: { action: 'set', value: 'test-qwen' } } })
+  expect((await service.models.get()).order).toEqual(['qwen', 'deepseek'])
+  await service.save({ ...second.settings, translationProviderOrder: ['deepseek', 'qwen', 'codex'] })
+  expect((await service.models.get()).order).toEqual(['deepseek', 'qwen'])
+  await service.invalidateKey('deepseek:default')
+  expect((await service.models.get()).order).toEqual(['qwen'])
+})
+
 describe('model key contract', () => {
   it('derives the vault account from the id so a renderer cannot point a key at another secret', () => {
     expect(modelConnectionSchema.safeParse(createConnection('qwen', EXTRA, 1)).success).toBe(true)

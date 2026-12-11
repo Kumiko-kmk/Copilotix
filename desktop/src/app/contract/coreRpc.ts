@@ -1,5 +1,5 @@
 import { documentOperations } from '@features/document/contract/rpc'
-import { createCoreProtocol, platformOperations, type CoreMessageOf, type CoreOperationOf, type CorePayloadOf, type CoreRequestOf, type CoreRequester, type CoreResultOf, type CoreResponse } from '@platform/rpc/contract/protocol'
+import { createCoreProtocol, platformOperations, type CoreMessageOf, type CoreOperationOf, type CoreRequester, type CoreResultOf, type CoreResponse } from '@platform/rpc/contract/protocol'
 import { jobOperations } from '@platform/jobs/contract/rpc'
 import { readerOperations } from '@features/reader/contract/rpc'
 import { libraryOperations } from '@features/library/contract/rpc'
@@ -21,14 +21,11 @@ export type CoreOperationRegistryShape = typeof coreOperationRegistry
 export const coreProtocol = createCoreProtocol(coreOperationRegistry)
 
 export type CoreOperation = CoreOperationOf<CoreOperationRegistryShape>
-export type CoreOperationPayload = { [K in CoreOperation]: CorePayloadOf<CoreOperationRegistryShape, K> }
 export type CoreOperationResult = { [K in CoreOperation]: CoreResultOf<CoreOperationRegistryShape, K> }
-export type CoreRequest = CoreRequestOf<CoreOperationRegistryShape>
 export type CoreMessage = CoreMessageOf<CoreOperationRegistryShape>
 
 export const coreOperationSchema = coreProtocol.operationSchema
 export const coreRequestSchema = coreProtocol.requestSchema
-export const coreMessageSchema = coreProtocol.messageSchema
 export const serializeCoreMessage = (rawMessage: unknown): string => coreProtocol.serializeMessage(rawMessage)
 export const deserializeCoreMessage = (rawMessage: unknown): CoreMessage => coreProtocol.deserializeMessage(rawMessage)
 export function validateCoreOperationResult<K extends CoreOperation>(operation: K, value: unknown): CoreOperationResult[K] {

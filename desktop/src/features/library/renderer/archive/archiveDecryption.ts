@@ -13,8 +13,6 @@ const REVEAL_START = 38.84
 const LEAD_RATE = 4.8
 const RATE = 2.4
 const LEAD_SECONDS = (REVEAL_START - DECRYPTION_START) / LEAD_RATE
-/** Wall-clock length of the archive's decryption (about 1.3 s; the original takes 3.6 s). */
-export const DECRYPTION_SECONDS = LEAD_SECONDS + (DECRYPTION_END - REVEAL_START) / RATE
 
 const clamp = (value: number): number => Math.max(0, Math.min(1, value))
 const smooth = (value: number): number => {

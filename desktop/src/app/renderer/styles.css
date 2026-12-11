@@ -127,7 +127,7 @@ button, input, select { font: inherit; }
 .new-parse-content { position: relative; display: grid; width: min(780px, 100%); min-width: 0; margin-top: clamp(-16px, -1.4vh, -10px); animation: home-rise .8s var(--ease-out) .45s both; }
 
 /* Wordmark: letters decode from random glyphs as the backdrop's waves cross them, and ripple when touched. */
-.copilotix-wordmark { display: grid; width: max-content; max-width: 100%; color: var(--scene-ink); font-family: "Cascadia Mono", Consolas, monospace; font-size: clamp(8px, 1.3vw, 20px); font-weight: 700; line-height: .9; letter-spacing: 0; white-space: pre; cursor: pointer; user-select: none; animation: home-fade .5s ease both; }
+.copilotix-wordmark { display: grid; width: max-content; max-width: 100%; color: var(--scene-ink); font-family: "Cascadia Mono", Consolas, Menlo, monospace; font-size: clamp(8px, 1.3vw, 20px); font-weight: 700; line-height: .9; letter-spacing: 0; white-space: pre; cursor: pointer; user-select: none; animation: home-fade .5s ease both; }
 .copilotix-wordmark span { display: block; min-height: .9em; }
 .copilotix-wordmark i { display: inline-block; color: color-mix(in srgb, var(--primary) calc(var(--l) * 3.5%), var(--scene-ink)); font-style: normal; translate: 0 0; transition: translate .55s var(--ease-spring) calc(var(--row) * 14ms), color .3s ease; }
 .copilotix-wordmark i.is-hot { color: var(--primary); translate: 0 -.55em; }

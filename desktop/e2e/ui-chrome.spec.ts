@@ -286,6 +286,25 @@ test('reorders and enables translation providers with explicit persistent saves'
     await capture(window, 'settings-models-reference.png')
 
     const requestOrder = window.locator('.model-request-order strong')
+    await expect(requestOrder).toHaveText('暂无可用模型')
+    await app.evaluate(({ net }) => {
+      net.fetch = async (url) => {
+        if (url === 'https://api.deepseek.com/models') return Response.json({ data: [] })
+        if (url === 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions') return Response.json({ choices: [{ message: { content: 'OK' } }] })
+        throw new Error('Unexpected test request')
+      }
+    })
+    const saved = await window.evaluate(async () => {
+      const { credentials: _credentials, ...settings } = await window.copilotix.getSettings()
+      return window.copilotix.saveSettings({ ...settings, credentialMutations: {
+        qwen: { action: 'set', value: 'test-qwen' }, deepseek: { action: 'set', value: 'test-deepseek' }
+      } })
+    })
+    expect(saved.fieldErrors).toEqual({})
+    await window.reload()
+    await window.locator('[data-edge-dock="top"]').hover()
+    await window.getByRole('button', { name: '设置' }).click()
+    await window.getByRole('button', { name: /模型设置/u }).click()
     await expect(requestOrder).toHaveText('千问 → DeepSeek')
     await window.getByRole('button', { name: '移动千问 / Qwen' }).dragTo(window.locator('[data-provider="codex"]'))
     await expect(requestOrder).toHaveText('DeepSeek → 千问')

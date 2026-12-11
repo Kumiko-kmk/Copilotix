@@ -54,6 +54,7 @@ export interface CodexGeneration {
   model: string
   messages: MultimodalChatMessage[]
   signal: AbortSignal
+  onDispatch?(): void
   onDelta(text: string): void | Promise<void>
   outputSchema?: unknown
   maxRequestBytes?: number
@@ -154,6 +155,7 @@ export class CodexRuntime {
     let partial = false
     const result = await sharedModelRuntime.execute({ purpose: input.purpose ?? 'chat', model: input.model, lane, candidates: [connection], signal: input.signal }, async () => {
       try {
+        input.onDispatch?.()
         const usage = await this.attempt(lane, { ...input, onDelta: async text => { partial ||= Boolean(text); await input.onDelta(text) } })
         return { value: usage, usage }
       } catch (error) {

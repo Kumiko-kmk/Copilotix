@@ -203,7 +203,7 @@ export default function TutorialPage(props: {
       </div>
 
       <Modal className="tutorial-token-modal" title="连接 MinerU API" open={apiOpen} footer={null} onCancel={() => { if (!apiSaving) { setApiOpen(false); setApiToken('') } }} closable={!apiSaving} maskClosable={!apiSaving}>
-        <p>在 MinerU API 申领页取得 Token 后粘贴到这里。验证成功会自动保存到系统凭据存储。</p>
+        <p>请粘贴在 MinerU「API 管理」中创建的解析 Token。个人账户中的 Access Key ID 和 Secret Access Key 属于另一种凭据。验证成功后，Token 会保存到系统凭据存储。</p>
         <label htmlFor="tutorial-mineru-token">MinerU Token</label>
         <Input.Password id="tutorial-mineru-token" value={apiToken} onChange={(event) => { setApiToken(event.target.value); setApiError('') }} onPressEnter={() => void saveApi()} placeholder="粘贴 MinerU Token" autoComplete="off" />
         {apiError ? <p className="tutorial-token-error" role="alert">{apiError}</p> : null}

@@ -47,6 +47,8 @@ export interface ParseJobRunnerOptions {
   pathPolicy: PathPolicyPort
   logger?: TaskLogger
   usageAnalytics?: UsageAnalyticsRecorder
+  /** Called per document after the normalized artifacts have committed. */
+  onTextReady?(documentId: string): void
   concurrency?: Partial<ParsePipelineConcurrency>
 }
 
@@ -318,6 +320,7 @@ export class ParseJobRunner implements BatchJobRunner {
         { signal: input.signal }
       )
       if (!normalized) throw new Error('Parser normalization queue returned no result')
+      if (!input.signal.aborted) this.options.onTextReady?.(originalTask.id)
       // A title taken from PDF metadata at import is provisional; a user-chosen one is kept.
       const provisionalTitle = job.checkpoint.titleSource === 'pdf-metadata' ? stringValue(job.checkpoint.provisionalTitle) : null
       if (normalized.displayTitle && (originalTask.title === null || (provisionalTitle !== null && originalTask.title === provisionalTitle))) {

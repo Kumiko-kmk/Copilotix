@@ -22,12 +22,14 @@ export function CredentialEditor(props: {
   onDraft(patch: Partial<DraftCredential>): void
   onValidate(): void
 }): React.JSX.Element {
+  const label = props.name === 'parser' ? 'MinerU 解析 Token' : 'APIKey'
+  const placeholder = props.name === 'parser' ? '粘贴在 MinerU「API 管理」中创建的 Token' : '输入新密钥'
   const configured = props.status.state !== 'missing'
   const editing = props.draft.editing
   const distinctError = props.error && props.error !== props.status.message ? props.error : undefined
   return (
     <div className="credential-editor">
-      <label className="credential-label" htmlFor={`credential-${props.name}`}>APIKey</label>
+      <label className="credential-label" htmlFor={`credential-${props.name}`}>{label}</label>
       <div className={`credential-control${configured && !editing && !props.draft.clear ? ' credential-control-masked' : ''}`}>
         {editing ? (
           <Input.Password
@@ -35,16 +37,15 @@ export function CredentialEditor(props: {
             autoComplete="new-password"
             value={props.draft.value}
             onChange={(event) => props.onDraft({ value: event.target.value, clear: false })}
-            placeholder="输入新密钥"
+            placeholder={placeholder}
             visibilityToggle={false}
           />
         ) : (
           <Input
             id={`credential-${props.name}`}
-            aria-label="APIKey"
             value=""
             readOnly
-            placeholder={configured ? undefined : '输入新密钥'}
+            placeholder={configured ? undefined : placeholder}
             onFocus={() => props.onDraft({ editing: true, value: '', clear: false })}
           />
         )}

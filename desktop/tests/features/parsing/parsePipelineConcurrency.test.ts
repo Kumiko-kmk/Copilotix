@@ -77,9 +77,13 @@ describe('parse artifact pipeline concurrency', () => {
       failTranslation: async () => { throw new Error('unused') },
       finalizeTranslation: async () => { throw new Error('unused') }
     }
+    const readyBeforeTranslation = new Set<string>()
     const jobRepository = {
       list: async () => [],
-      enqueue: async (input: { documentId: string }) => job(input.documentId, 99)
+      enqueue: async (input: { documentId: string }) => {
+        expect(readyBeforeTranslation.has(input.documentId)).toBe(true)
+        return job(input.documentId, 99)
+      }
     } as unknown as JobRepositoryPort
     const runner = new ParseJobRunner({
       repository: {
@@ -92,6 +96,7 @@ describe('parse artifact pipeline concurrency', () => {
       parserClient,
       compute,
       pathPolicy: new PathPolicy(),
+      onTextReady: id => { readyBeforeTranslation.add(id) },
       concurrency: { download: 1, extract: 1, normalize: 1 }
     })
 

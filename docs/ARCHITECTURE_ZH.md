@@ -39,7 +39,7 @@ PDF 導入上限 200MiB，串流 hash／複製、不改原檔。可選跳過首�
 
 Parser Token 只送固定 API origin，不送預簽名上傳來源。下載 ZIP 在受控 staging 防穿越、歸一化、驗 hash 後發布；layout 頁碼由共用 normalizer 統一零基。翻譯分塊、表格 ID、重試、編輯與導出見 [Markdown 契約](MARKDOWN_FORMAT_ZH.md) 及 translation README。
 
-問答保留單篇 rag_documents／rag_content_revisions／rag_chunks 與 rag-content-index 作業。schema 4 語義／向量殘表僅作 migration／刪除兼容，不恢復 embedding 或多文獻 RAG；身份綁 document／artifact revision／hash，不能只用 mapping ID。詳見 [問答](READER_AI_CHAT_PLAN_ZH.md)。
+問答保留單篇 rag_documents／rag_content_revisions／rag_chunks 與 rag-content-index 作業。schema 4 語義／向量殘表僅作 migration／刪除兼容，不恢復 embedding 或多文獻 RAG；身份綁 document／artifact revision／hash，不能只用 mapping ID。詳見 [問答](../desktop/src/features/chat/README.md#服務商與隊列)。
 
 ## Codex provider（本机 App Server）
 
@@ -54,7 +54,7 @@ Parser Token 只送固定 API origin，不送預簽名上傳來源。下載 ZIP 
 
 ## 驗證與專項入口
 
-[開發測試](DESKTOP_DEVELOPMENT_ZH.md)、[打包／安裝／簽章](DESKTOP_RELEASE_ZH.md)、[UI](UI_PREFERENCES_ZH.md)、[未決事項](MILESTONE_1_3_ZH.md)。本地、mock、CI、真實付費服務、原生 GUI／GPU 分開聲明；packaged CLI smoke 不啟動 renderer，不代表 GUI 通過。macOS／Linux 尚無發布驗收。使用已配置服務即同意傳送該功能所需內容，舊 chatConsent 僅作 wire 兼容，不恢復獨立同意開關。
+[開發測試](DESKTOP_DEVELOPMENT_ZH.md)、[打包／安裝／簽章](DESKTOP_RELEASE_ZH.md)、[UI](UI_PREFERENCES_ZH.md)、[未決事項](DESKTOP_DEVELOPMENT_ZH.md#待验证事项)。本地、mock、CI、真實付費服務、原生 GUI／GPU 分開聲明；packaged CLI smoke 不啟動 renderer，不代表 GUI 通過。macOS／Linux 尚無發布驗收。使用已配置服務即同意傳送該功能所需內容，舊 chatConsent 僅作 wire 兼容，不恢復獨立同意開關。
 
 ## 1.3.1 共用內容與模型基礎
 

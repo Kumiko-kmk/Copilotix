@@ -1,6 +1,6 @@
 # library
 
-文獻庫：導入（拖放、選檔、教程論文）、文獻與任務列表及其投影、首頁、文庫 3D 檔案頁、內容分類，以及文庫備份／恢復／遷移。介面契約見 [介面規範](../../../../docs/UI_PREFERENCES_ZH.md#文庫頁與-ai-解讀)，維護與恢復語義見 [文庫管理](../../../../docs/LIBRARY_MANAGEMENT_ZH.md)、[文庫分類](../../../../docs/LIBRARY_CATEGORIES_ZH.md)。
+文獻庫：導入（拖放、選檔、教程論文）、文獻與任務列表及其投影、首頁、文庫 3D 檔案頁、內容分類，以及文庫備份／恢復／遷移。介面契約見 [介面規範](../../../../docs/UI_PREFERENCES_ZH.md#文庫頁與-ai-解讀)，維護與恢復語義見 [文庫管理](../../../../docs/LIBRARY_MANAGEMENT_ZH.md)、[文庫分類](../../../../docs/LIBRARY_MANAGEMENT_ZH.md#文库分类)。
 
 ## 公開 API
 
