@@ -6,12 +6,12 @@
  *   and check that every number quoted as evidence actually occurs in the cited excerpts.
  *   Findings that fail are kept but flagged, so the UI can mark them "需核对".
  */
-import { paperBriefContentSchema, paperBriefGenerationSchema, paperBriefSchema, PAPER_BRIEF_SCHEMA_VERSION, type FindingCheck, type PaperBrief, type PaperBriefContent } from './schema'
+import { paperBriefDraftSchema, paperBriefContentSchema, paperBriefGenerationSchema, paperBriefSchema, PAPER_BRIEF_SCHEMA_VERSION, type FindingCheck, type PaperBrief, type PaperBriefContent } from './schema'
 import type { BriefContext } from './context'
 import { byteLength } from './context'
 import { PAPER_BRIEF_PROMPT_VERSION } from './prompt'
-import { checkBriefLengths } from './lengths'
-import type { ZodIssue } from 'zod'
+import { ARCHIVE_LENGTHS, archiveLengthProblem, checkBriefLengths } from './lengths'
+import { z, type ZodIssue } from 'zod'
 import { groundPaperMetadata } from './metadata'
 
 export type ParsedBrief = { ok: true; content: PaperBriefContent } | { ok: false; problems: string[] }
@@ -27,6 +27,16 @@ function generatedContent({ analysis, ...metadata }: ReturnType<typeof paperBrie
     reading: { audience: '原文未说明', prerequisites: [], focus: [] }
   }
 }
+
+function generationProblems(content: PaperBriefContent): string[] {
+  const problems = checkBriefLengths(content)
+  if (dedupe(content.findings, item => item.claim).length !== content.findings.length) {
+    problems.push('analysis.conclusions：三条结论须有不同且可识别的标题，禁止重复同一条工作')
+  }
+  return problems
+}
+
+const diagnosticAbstract = z.object({ analysis: z.object({ abstract: paperBriefDraftSchema.shape.analysis.shape.abstract }) })
 
 /** Diagnostic copy only: extra fields must still fail, but must not hide length errors. */
 function knownFieldsForRepair(value: unknown, issues: ZodIssue[]): unknown {
@@ -60,17 +70,26 @@ export function parseBriefResponse(raw: string, options: { lengths?: boolean; re
   const fresh = paperBriefGenerationSchema.safeParse(value)
   if (fresh.success) {
     const content = generatedContent(fresh.data)
-    const problems = checkBriefLengths(content)
-    if (dedupe(content.findings, item => item.claim).length !== content.findings.length) {
-      problems.push('analysis.conclusions：三条结论须有不同且可识别的标题，禁止重复同一条工作')
-    }
+    const problems = generationProblems(content)
     return problems.length ? { ok: false, problems: problems.slice(0, 12) } : { ok: true, content }
   }
   if (options.requireAnalysis) {
     const problems = fresh.error.issues.map(issue => `${issue.path.join('.') || '根对象'}：${issue.message}`)
-    if (fresh.error.issues.some(issue => issue.code === 'unrecognized_keys')) {
-      const known = paperBriefGenerationSchema.safeParse(knownFieldsForRepair(value, fresh.error.issues))
-      if (known.success) problems.push(...checkBriefLengths(generatedContent(known.data)))
+    if (fresh.error.issues.some(issue => issue.code === 'unrecognized_keys' || issue.code === 'too_big')) {
+      const known = paperBriefDraftSchema.safeParse(knownFieldsForRepair(value, fresh.error.issues))
+      if (known.success) {
+        const content = generatedContent(known.data)
+        problems.push(...generationProblems(content))
+      }
+    }
+    // A malformed discussion or background must not conceal an undersized
+    // abstract from a full rewrite. Never use this projection as a draft.
+    if (!problems.some(problem => problem.startsWith('analysis.abstract：'))) {
+      const summary = diagnosticAbstract.safeParse(value)
+      if (summary.success) {
+        const hint = archiveLengthProblem('analysis.abstract', summary.data.analysis.abstract, ARCHIVE_LENGTHS.abstract)
+        if (hint) problems.push(hint)
+      }
     }
     return { ok: false, problems: problems.slice(0, 12) }
   }

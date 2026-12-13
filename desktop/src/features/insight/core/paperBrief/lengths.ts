@@ -72,6 +72,16 @@ export function displayLength(text: string): number {
 /** "40–70 字", for the prompt. */
 export const rangeText = (range: Range): string => range[0] ? `${range[0]}–${range[1]}字` : `≤${range[1]}字`
 
+// Four-part ranges are prompt targets; acceptance allows the same ±15%. Legacy storage stays readable.
+export function archiveLengthProblem(path: string, value: string, [min, max]: Range): string | undefined {
+  const length = displayLength(value)
+  if (!MISSING.test(value.trim()) && (length < min * TOLERANCE.below || length > max * TOLERANCE.above)) {
+    const target = Math.round((min + max) / 2)
+    return `${path}：${length} 字，请调整为 ${min}–${max} 字；本轮目标 ${target} 字，需${length > max ? '删减' : '依据原文补充'}约 ${Math.abs(length - target)} 字`
+  }
+  return undefined
+}
+
 /**
  * Problems with the lengths and counts of fresh output, phrased as repair hints. "原文未说明" is
  * always accepted as short: the model must never pad or invent to reach a minimum.
@@ -90,13 +100,9 @@ export function checkBriefLengths(content: PaperBriefContent): string[] {
   }
   if (content.analysis) {
     const analysis = content.analysis
-    // Four-part ranges are prompt targets; acceptance allows the same ±15%. Legacy storage stays readable.
-    const exact = (path: string, value: string, [min, max]: Range): void => {
-      const length = displayLength(value)
-      if (!MISSING.test(value.trim()) && (length < min * TOLERANCE.below || length > max * TOLERANCE.above)) {
-        const target = Math.round((min + max) / 2)
-        problems.push(`${path}：${length} 字，请调整为 ${min}–${max} 字；本轮目标 ${target} 字，需${length > max ? '删减' : '依据原文补充'}约 ${Math.abs(length - target)} 字`)
-      }
+    const exact = (path: string, value: string, range: Range): void => {
+      const problem = archiveLengthProblem(path, value, range)
+      if (problem) problems.push(problem)
     }
     exact('analysis.abstract', analysis.abstract, ARCHIVE_LENGTHS.abstract)
     const background = backgroundPoints(analysis.background)

@@ -9,7 +9,7 @@ import { byteLength, PaperBriefInputError } from './context'
 import { ARCHIVE_LENGTHS as L, rangeText as r } from './lengths'
 import { localPaperMetadata, METADATA_FIELDS } from './metadata'
 
-export const PAPER_BRIEF_PROMPT_VERSION = 'brief-v2.2026-12-13.focused-revision'
+export const PAPER_BRIEF_PROMPT_VERSION = 'brief-v2.2026-12-13.evidence-revision'
 const target = (range: readonly [number, number]): number => Math.round((range[0] + range[1]) / 2)
 
 /** Request options for OpenAI-compatible endpoints (Qwen DashScope and DeepSeek both accept them). */
@@ -37,7 +37,7 @@ const systemPrompt = (short: boolean, flat: boolean): string => `你是严谨的
 ## 四部分内容与字数
 1. 摘要：${r(L.abstract)}，目标约${target(L.abstract)}字，不要贴近上限。只保留研究对象、核心方法、主要结果及意义；不穷举训练细节，细节放入结论。此字段原始字符串也不得超过${L.abstract[1]}个字符，不机械复制过长原摘要。
 2. 背景：固定三点，正文合计${r(L.background)}，每点正文${r(L.backgroundPoint)}，短标题另计。从论文引言、相关工作和背景章节依次总结领域现状、已有方法与不足、本文切入点；不能写成泛泛科普。${flat && short ? 'background 数组固定三个字符串，每个都为“短标题：正文”，正文各写约120字；' : 'background 仍为一个字符串，严格使用三个“短标题：正文”段落，段落之间以两个换行分隔；'}短标题 4–12 字，不加 Markdown 标记或条目编号。
-3. 结论：论文的核心工作，固定 3 条，正文合计${r(L.conclusions)}，每条正文${r(L.conclusion)}，短标题另计。按重要性说明本文做了什么、核心机制/方法是什么、获得什么结果/解决什么问题；不是照抄末尾 Conclusion。关键数字须保留比较对象、条件、原始数值和原始单位，避免把原文的计数自行折算成万、亿等单位，每条 anchors 至少 1 个、至多 4 个全文分块 id。直接陈述工作和结果，不加泛泛的边界免责语；具体适用条件随结果写明，局限集中放到讨论。
+3. 结论：论文的核心工作，固定 3 条，正文合计${r(L.conclusions)}，每条正文${r(L.conclusion)}，短标题另计。按重要性说明本文做了什么、核心机制/方法是什么、获得什么结果/解决什么问题；不是照抄末尾 Conclusion。关键数字须保留比较对象、条件、原始数值和原始单位，只写原文直接给出的数字，不自行计算差值、倍数或百分比，不自行折算成万、亿等单位，每条 anchors 至少 1 个、至多 4 个全文分块 id。直接陈述工作和结果，不加泛泛的边界免责语；具体适用条件随结果写明，局限集中放到讨论。
 4. 讨论：正文合计${r(L.discussion)}，${flat && short ? 'discussion 为三个段落组成的数组，依次写以下三点' : '分三段'}，每段${r(L.discussionPart)}：contribution 分析本文在领域中的贡献与意义；progress 分析论文呈现的已有研究进展、本文相对推进及仍未解决的问题；limitations 分析适用条件、证据不足、局限与后续方向。这是针对本文的 discussion，不重复摘要或罗列空泛优缺点。作者明确陈述用“论文指出/作者认为”；你的分析用“据此可推断/从本文证据看”，不能混淆。
 “现有进展”仅指论文写作时及全文所涵盖的研究，不表示截至今天的最新进展；不可凭模型记忆补入后续研究。没有足够信息写“原文未说明”，不得凑字数。
 字数：汉字/全形标点计 1，其他非空白字符计 0.5。摘要为一个段落${flat ? '，用两个连续的字符串组成的数组表示，每部分110–120字，写清具体依据，衔接自然，可直接连读，不加标题或序号' : ''}；背景、结论、讨论统一为三点，每点篇幅相近，各自三点正文合计必须落入范围。
@@ -114,6 +114,6 @@ export function buildBriefMessages(context: BriefContext, flat = false): BriefMe
 export function buildBriefRepairMessage(problems: string[], flat = false): BriefMessage {
   return {
     role: 'user',
-    content: `上一次输出没有通过校验，问题如下：\n${problems.slice(0, 12).map((problem) => `- ${problem}`).join('\n')}\n回到所引原文重新核对问题涉及的方法、比较条件、数字和证据锚点；若摘要、结论或讨论相互矛盾，请一并改写。禁止逐字重复被退回的段落。对偏短字段须新增一到两句有事实支持的解释，说明条件或比较依据。背景、结论、讨论每个要点各写四句，每句约30字，每点合计120字${flat ? '，abstract 必须是恰好两个非空字符串组成的数组，每项三句话约115字，不能多出空元素' : ''}。保留有依据的内容，无法从全文支持的推断应收窄或删除。超长字段必须实质压缩到范围中部，不要仅改动一两个字；摘要目标约${target(L.abstract)}字，原始字符串不得超过${L.abstract[1]}个字符。重新输出完整 JSON，确保每一层对象和数组的括号正确闭合，仍然只依据全文，不要附加说明。`
+    content: `上一次输出没有通过校验，问题如下：\n${problems.slice(0, 12).map((problem) => `- ${problem}`).join('\n')}\n回到所引原文重新核对问题涉及的方法、比较条件、数字和证据锚点；若摘要、结论或讨论相互矛盾，请一并改写。禁止逐字重复被退回的段落。对偏短字段须新增一到两句有事实支持的解释，说明条件或比较依据。背景、结论、讨论每个要点各写四句，每句约30字，每点合计120字${flat ? '，abstract 必须是恰好两个非空字符串组成的数组，每项三句话约115字，不能多出空元素。discussion 必须沿用初始示例的三个部分，每个值都必须是非空字符串，不嵌套其他结构，不要新增解释或备注字段' : ''}。保留有依据的内容，无法从全文支持的推断应收窄或删除。超长字段必须实质压缩到范围中部，不要仅改动一两个字；摘要目标约${target(L.abstract)}字，原始字符串不得超过${L.abstract[1]}个字符。重新输出完整 JSON，确保每一层对象和数组的括号正确闭合，仍然只依据全文，不要附加说明。`
   }
 }
