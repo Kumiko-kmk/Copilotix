@@ -54,6 +54,7 @@ export function useReaderCitationLayer(options: {
   const openTimerRef = React.useRef<number | null>(null)
   const closeTimerRef = React.useRef<number | null>(null)
   const pendingRef = React.useRef<CitationHit | null>(null)
+  const hoverPoint = React.useRef<{ x: number; y: number; target: Element } | null>(null)
   const cardHoveredRef = React.useRef(false)
   const [copyStatus, setCopyStatus] = React.useState('')
   const flashRef = React.useRef<{ timer: number; release(): void } | null>(null)
@@ -149,31 +150,47 @@ export function useReaderCitationLayer(options: {
   React.useEffect(() => {
     const container = containerRef.current
     const article = articleRef.current
-    if (!active || !ready || !container || !article || !index.style) return
+    if (!active || !container || !article || (ready && !index.style)) {
+      hoverPoint.current = null
+      return
+    }
     let frame: number | null = null
-    let last: MouseEvent | null = null
     let pointer = false
     const setPointer = (value: boolean): void => {
       if (value !== pointer) container.classList.toggle('reader-citation-pointer', (pointer = value))
     }
     const test = (): void => {
       frame = null
-      if (!last) return
-      // Dragging out a selection must not open cards along the way.
-      const hit = last.buttons === 0 ? hitAt(article, hitsRef.current, last.clientX, last.clientY) : null
+      const point = hoverPoint.current
+      if (!point) return
+      const hit = hitAt(article, hitsRef.current, point.x, point.y)
       setPointer(Boolean(hit))
       hover(hit)
     }
-    const onMove = (event: MouseEvent): void => {
-      last = event
-      if (frame === null) frame = window.requestAnimationFrame(test)
-    }
-    const onLeave = (): void => {
-      last = null
+    const clearPoint = (): void => {
+      hoverPoint.current = null
       if (frame !== null) window.cancelAnimationFrame(frame)
       frame = null
       setPointer(false)
+    }
+    const onLeave = (): void => {
+      clearPoint()
       hover(null)
+    }
+    const onMove = (event: MouseEvent): void => {
+      // Dragging out a selection must not open cards along the way.
+      if (event.buttons !== 0 || !(event.target instanceof Element)) return onLeave()
+      hoverPoint.current = { x: event.clientX, y: event.clientY, target: event.target }
+      if (ready && frame === null) frame = window.requestAnimationFrame(test)
+    }
+    // After a text edit React can commit the visible paragraphs before the
+    // deferred citation index. A stationary pointer gets no second mousemove.
+    // Re-test the new ranges only if that very element is still under it.
+    const point = hoverPoint.current
+    if (ready && point) {
+      if (article.contains(point.target) && document.elementFromPoint(point.x, point.y) === point.target) {
+        frame = window.requestAnimationFrame(test)
+      } else clearPoint()
     }
     const onClick = (event: MouseEvent): void => {
       if (event.button !== 0 || (window.getSelection() && !window.getSelection()!.isCollapsed)) return
@@ -184,18 +201,25 @@ export function useReaderCitationLayer(options: {
       event.stopPropagation()
       navigate(hit.entries[0]!)
     }
-    const onScroll = (): void => { if (cardRef.current || pendingRef.current) close() }
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape' && cardRef.current) close() }
+    const dismiss = (): void => {
+      clearPoint()
+      if (cardRef.current || pendingRef.current) close()
+    }
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') dismiss() }
     container.addEventListener('mousemove', onMove)
     container.addEventListener('mouseleave', onLeave)
-    container.addEventListener('click', onClick, true)
-    container.addEventListener('scroll', onScroll, { passive: true })
+    container.addEventListener('mousedown', dismiss, true)
+    if (ready) container.addEventListener('click', onClick, true)
+    container.addEventListener('scroll', dismiss, { passive: true })
+    window.addEventListener('blur', dismiss)
     document.addEventListener('keydown', onKeyDown)
     return () => {
       container.removeEventListener('mousemove', onMove)
       container.removeEventListener('mouseleave', onLeave)
+      container.removeEventListener('mousedown', dismiss, true)
       container.removeEventListener('click', onClick, true)
-      container.removeEventListener('scroll', onScroll)
+      container.removeEventListener('scroll', dismiss)
+      window.removeEventListener('blur', dismiss)
       document.removeEventListener('keydown', onKeyDown)
       if (frame !== null) window.cancelAnimationFrame(frame)
       setPointer(false)

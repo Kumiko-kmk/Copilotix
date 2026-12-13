@@ -36,12 +36,12 @@ jobs:
       - name: Test platform integrations, keychain and all application modules
         run: pnpm desktop:test:full
       - run: pnpm desktop:build
-      - name: Exercise native menus, reader windows, figures and archive persistence
-        run: >
-          pnpm --dir desktop exec playwright test
-          window-controls.spec.ts reader-figures.spec.ts paper-insight.spec.ts
-          paper-archive.spec.ts archive-math.spec.ts
-          --workers=1 --forbid-only
+      - name: Build Lite for the shared reader regression suite
+        run: pnpm desktop:build:lite
+      - name: Exercise native windows, imports, citations, figures and archive persistence
+        env:
+          COPILOTIX_E2E_REAL_PDF: ${{ github.workspace }}/desktop/resources/tutorial/Attention Is All You Need.pdf
+        run: pnpm --dir desktop exec playwright test --workers=1 --forbid-only
       - name: Build and exercise the full application and disk image
         # Use only the ad-hoc identity configured in package-macos.mjs.
         env:

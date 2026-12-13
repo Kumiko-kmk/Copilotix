@@ -53,6 +53,7 @@ test('Lite title search, double-click editing and persistent citation copy card'
     await expect(page.getByRole('menu')).toBeVisible()
     await expect(page.getByRole('menuitem', { name: /整段加.*边界框|上移|下移/u })).toHaveCount(0)
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
 
     const citation = page.getByText(citing, { exact: true })
     await citation.scrollIntoViewIfNeeded()

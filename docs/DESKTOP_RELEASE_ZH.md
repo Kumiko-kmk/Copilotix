@@ -96,7 +96,7 @@ appId、四 bundle、單實例與 userData 保持兼容。只裝當前使用者�
 
 macOS 打包使用锁定的 Electron 运行时和原始应用图标。Main 与 Utility 在构建时打入适合内联的依赖，按需加载 PDF 操作及归档代码。外置运行时模块采用允许列表，保留原生 arm64 凭据模块、KaTeX 运行时、字体、示例和许可。仅当同一字型存在三种编码时，渲染包保留 Chromium 优先加载的 WOFF2。公式验收须加载全部 20 种字型。ZIP 使用无损压缩，DMG 使用 ULMO。包内代码、资源、权限及原生模块均需随成品验证。
 
-macOS CI 先执行 typecheck、lint、依赖边界、全量单元测试和单 worker Electron 场景。覆盖窗口、图组、档案持久化、展开中间帧和公式。随后在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。
+macOS CI 先执行 typecheck、lint、依赖边界、全量单元测试和单 worker Electron 场景。使用完整和 Lite 构建及仓库自带的示例 PDF 运行全套适用场景，覆盖原生窗口、编辑后引用、图组、档案持久化、展开中间帧和公式。打包只使用完整版。随后在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。
 
 ## 签名测试
 
