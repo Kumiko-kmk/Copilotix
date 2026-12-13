@@ -3,6 +3,7 @@ import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
 import { hasSavedFigureCrop, renderDocumentRegion } from './components/ReaderFigureSnapshot'
 import type { ReaderFigureGeometry } from '@features/document/core'
 import { FigurePngEncoder } from './figurePng'
+import { beginFigureExport } from './components/figurePageReuse'
 
 /**
  * Avoid repeating IPC and disk checks for crops confirmed in this session.
@@ -31,7 +32,11 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
   if (!persist || !figures.length) return result
   const encoder = new FigurePngEncoder()
   let handle: ReturnType<typeof acquirePdfDocument> | undefined
-  const release = (): void => handle?.release()
+  let endExport: (() => void) | undefined
+  const release = (): void => {
+    endExport?.()
+    handle?.release()
+  }
   signal.addEventListener('abort', release, { once: true })
   try {
     for (const geometry of figures) {
@@ -48,6 +53,7 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
         handle ??= acquirePdfDocument(pdfUrl)
         const document = await handle.promise
         signal.throwIfAborted()
+        endExport ??= beginFigureExport(document)
         const canvas = await renderDocumentRegion(document, geometry, 1800, signal)
         try {
           const png = await encoder.encode(canvas, signal)

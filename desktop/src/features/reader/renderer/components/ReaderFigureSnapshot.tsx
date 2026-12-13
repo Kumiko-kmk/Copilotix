@@ -2,6 +2,7 @@ import React from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
 import { clearSurface, offerSurface, takeSurface } from './figureHandoff'
+import { releaseFigurePage } from './figurePageReuse'
 import type { ReaderFigureGroup } from '@features/document/core'
 
 export type FigureRenderState = 'pending' | 'ready' | 'failed'
@@ -256,7 +257,7 @@ async function renderRegion(pdfUrl: string, group: ReaderFigureGroup, pixelWidth
   try {
     const document = await handle.promise
     signal.throwIfAborted()
-    return await renderDocumentRegion(document, group, pixelWidth, signal)
+    return await renderDocumentRegion(document, group, pixelWidth, signal, 'preview')
   } finally { signal.removeEventListener('abort', release); handle.release() }
 }
 
@@ -298,7 +299,8 @@ export async function renderDocumentRegion(
   document: PDFDocumentProxy,
   group: Pick<ReaderFigureGroup, 'pageIndex' | 'cropBox'> & Partial<Pick<ReaderFigureGroup, 'pageSize'>>,
   pixelWidth = 1200,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  purpose: 'preview' | 'export' = 'export'
 ): Promise<HTMLCanvasElement> {
   const page = await document.getPage(group.pageIndex + 1)
   signal?.throwIfAborted()
@@ -317,6 +319,7 @@ export async function renderDocumentRegion(
   canvas.height = height
   const context = canvas.getContext('2d')
   let cancel: (() => void) | undefined
+  let completed = false
   try {
     if (!context) throw new Error('无法创建复合图画布')
     const task = page.render({ canvas, canvasContext: context, viewport,
@@ -325,13 +328,12 @@ export async function renderDocumentRegion(
     signal?.addEventListener('abort', cancel, { once: true })
     await task.promise
     signal?.throwIfAborted()
+    completed = true
     return canvas
   }
   catch (error) { canvas.width = 0; canvas.height = 0; throw error }
   finally {
     if (cancel) signal?.removeEventListener('abort', cancel)
-    // PDF.js defers cleanup if another render still uses the page. The crop
-    // owns its pixels independently, so its operator list can be discarded.
-    page.cleanup?.()
+    releaseFigurePage(document, page, completed && purpose === 'preview')
   }
 }
