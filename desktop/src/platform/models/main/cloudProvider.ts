@@ -29,11 +29,15 @@ export class ChatProvider {
     const keys = input.keys ?? (input.key ? [{ connection: connectionFor(input.provider, input.baseUrl, input.key), key: input.key }] : [])
     if (!keys.length) return Promise.reject(new ChatProviderError('CHAT_CREDENTIALS_REQUIRED', '请先保存模型 API Key'))
     const byConnection = new Map(keys.map(entry => [entry.connection.connectionId, entry.key]))
-    return sharedModelRuntime.execute({ purpose: input.purpose ?? 'chat', model: input.model, lane: input.lane ?? 'interactive', candidates: keys.map(entry => entry.connection), signal: input.signal }, async connection => {
+    return sharedModelRuntime.execute({ purpose: input.purpose ?? 'chat', model: input.model, lane: input.lane ?? 'interactive', candidates: keys.map(entry => entry.connection), signal: input.signal }, async (connection, accepted) => {
       input.onDispatch?.()
       let partial = false
       try {
-        const usage = await this.runStream({ ...input, key: byConnection.get(connection.connectionId)!, onDelta: async text => { partial ||= Boolean(text); await input.onDelta(text) } })
+        const usage = await this.runStream({ ...input, key: byConnection.get(connection.connectionId)!, onDelta: async text => {
+          partial ||= Boolean(text)
+          await input.onDelta(text)
+          if (text.trim()) accepted()
+        } })
         return { value: usage, usage }
       } catch (error) { if (partial && error instanceof Error) Object.assign(error, { partialOutput: true }); throw error }
     }).then(result => result.value)

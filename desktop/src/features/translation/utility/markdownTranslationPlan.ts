@@ -1,8 +1,7 @@
+import { atomicWrite, prepareUnits } from './planIO'
 import { documentModels } from '@features/document/utility'
-import { randomUUID } from 'node:crypto'
 import { prepareReaderMarkdown, READER_MARKDOWN_FORMAT_VERSION } from '@platform/markdown/core/standardMarkdown'
-import { lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import type { TranslationBatchBlock, TranslationBatchCommit, TranslationCacheEntry } from '../contract/translationBatch'
 import { BLOCK_MAPPING_VERSION } from '@features/parsing/core'
 import type { AlignedMarkdownBlock } from '@features/document/core'
@@ -60,12 +59,17 @@ export class MarkdownTranslationPlanManager {
     const candidate = this.buildState(binding, sourceMarkdown, model.content, model.sourceVersion, edits.revision, mappings, sourceHash, mappingHash, existingMetadata, editFingerprint.length ? edits : null, previous)
     const planMatches = existingMetadata !== null && this.metadataMatches(existingMetadata, candidate)
 
+    // Refresh directory entries once per directory, after all independent
+    // files have individually synced and been renamed, before the first
+    // SQLite commit or publication of plan.json. No reader can see this
+    // candidate before the barrier.
+    const directories = new Set<string>()
     if (!planMatches) {
       await this.removeExactJobPlan(binding.outputDir, jobId)
       await mkdir(candidate.jobRoot, { recursive: true })
-      await this.writeInitialFiles(candidate)
+      await this.writeInitialFiles(candidate, directories)
     } else {
-      await this.prepareExistingFiles(candidate, existingMetadata!)
+      await this.prepareExistingFiles(candidate, existingMetadata!, directories)
     }
 
     const savedBlocks = this.repository.listTranslationBlocks(taskId, jobId)
@@ -75,7 +79,9 @@ export class MarkdownTranslationPlanManager {
     // A retry can restart after its pending plan is saved but before any
     // provider result replaces the previous attempt's failed DB records.
     const pendingUnits = new Set(planMatches ? candidate.units.filter((unit) => unit.status === 'pending').map((unit) => unit.descriptor.unitId) : [])
-    await this.restorePersistedBlocks(candidate, savedBlocks, attemptChanged, pendingUnits)
+    await this.restorePersistedBlocks(candidate, savedBlocks, directories, attemptChanged, pendingUnits)
+    for (const path of directories) await syncDirectory(path)
+    if (!planMatches) await syncDirectory(candidate.jobRoot)
     await this.persistAutoCompleted(candidate, savedBlocks)
     await this.writeMetadata(candidate)
     this.plans.set(key, candidate)
@@ -524,27 +530,23 @@ export class MarkdownTranslationPlanManager {
     })
   }
 
-  private async writeInitialFiles(state: PlanState): Promise<void> {
+  private async writeInitialFiles(state: PlanState, directories: Set<string>): Promise<void> {
     const prefix = `.translation/${state.jobId}`
     for (const directory of ['blocks', 'requests', 'responses', 'results']) {
       await mkdir(this.resolvePlanPath(state, `${prefix}/${directory}`), { recursive: true })
     }
-    for (const unit of state.units) {
+    await prepareUnits(state.units, async unit => {
       for (let index = 0; index < unit.blockIds.length; index += 1) {
-        await this.atomicPlanWrite(state, `.translation/${state.jobId}/blocks/${unit.blockIds[index]!}.md`, unit.sourceMarkdowns[index] ?? '')
+        await this.atomicPlanWrite(state, `.translation/${state.jobId}/blocks/${unit.blockIds[index]!}.md`, unit.sourceMarkdowns[index] ?? '', directories)
       }
-      await this.atomicPlanWrite(state, unit.descriptor.requestPath, `${JSON.stringify(unit.request, null, 2)}\n`)
-      if (unit.status !== 'pending') {
-        const output = new Map(unit.blockIds.map((blockId, index) => [blockId, unit.initialResults[index] ?? unit.sourceMarkdowns[index] ?? '']))
-        await this.writeUnitResults(state, unit, output)
-      }
-    }
+      await this.atomicPlanWrite(state, unit.descriptor.requestPath, `${JSON.stringify(unit.request, null, 2)}\n`, directories)
+      // Automatic blocks are materialized once in restorePersistedBlocks.
+    })
   }
 
-  private async prepareExistingFiles(state: PlanState, metadata: PlanMetadata): Promise<void> {
+  private async prepareExistingFiles(state: PlanState, metadata: PlanMetadata, directories: Set<string>): Promise<void> {
     const attemptChanged = metadata.attempt !== state.binding.attempt
-    for (let index = 0; index < state.units.length; index += 1) {
-      const unit = state.units[index]!
+    await prepareUnits(state.units, async (unit, index) => {
       const saved = metadata.units[index]!
       // A manual retry starts only failed units over. Completed units and a
       // same-attempt failed unit are durable and must survive utility restart.
@@ -558,36 +560,36 @@ export class MarkdownTranslationPlanManager {
       for (let blockIndex = 0; blockIndex < unit.blockIds.length; blockIndex += 1) {
         const blockPath = `.translation/${state.jobId}/blocks/${unit.blockIds[blockIndex]!}.md`
         if (!(await this.fileExists(this.resolvePlanPath(state, blockPath)))) {
-          await this.atomicPlanWrite(state, blockPath, unit.sourceMarkdowns[blockIndex] ?? '')
+          await this.atomicPlanWrite(state, blockPath, unit.sourceMarkdowns[blockIndex] ?? '', directories)
         }
       }
       if (!(await this.fileExists(this.resolvePlanPath(state, unit.descriptor.requestPath)))) {
-        await this.atomicPlanWrite(state, unit.descriptor.requestPath, `${JSON.stringify(unit.request, null, 2)}\n`)
+        await this.atomicPlanWrite(state, unit.descriptor.requestPath, `${JSON.stringify(unit.request, null, 2)}\n`, directories)
       }
-    }
+    })
   }
 
-  private async restorePersistedBlocks(state: PlanState, records: TranslationBlockRecord[], attemptChanged = false, pendingUnits: ReadonlySet<string> = new Set()): Promise<void> {
+  private async restorePersistedBlocks(state: PlanState, records: TranslationBlockRecord[], directories: Set<string>, attemptChanged = false, pendingUnits: ReadonlySet<string> = new Set()): Promise<void> {
     const byBlockId = new Map(records.filter((record) => record.jobId === undefined || record.jobId === state.jobId).map((record) => [record.blockId, record]))
-    for (const unit of state.units) {
+    await prepareUnits(state.units, async unit => {
       // References, protected content and tables without text are local results.
       // They must remain complete even when no DB record exists yet, or an older
       // run incorrectly persisted them as failed.
       if (isAutomaticUnit(unit)) {
-        await this.writeUnitResults(state, unit, new Map(unit.blockIds.map((id, index) => [id, unit.initialResults[index] ?? ''])))
+        await this.writeUnitResults(state, unit, new Map(unit.blockIds.map((id, index) => [id, unit.initialResults[index] ?? ''])), directories)
         unit.status = 'completed'
         unit.descriptor.status = 'completed'
         unit.provider = null
         unit.model = null
         unit.error = null
-        continue
+        return
       }
       const members = unit.blockIds.map((blockId, index) => ({ blockId, index, record: byBlockId.get(blockId) }))
       const completed = members.every(({ record, index }) => Boolean(record && record.status === 'completed' && record.sourceHash === sha256(unit.sourceMarkdowns[index] ?? '') && record.translatedMarkdown))
       const failed = members.every(({ record, index }) => Boolean(record && record.status === 'failed' && record.sourceHash === sha256(unit.sourceMarkdowns[index] ?? '')))
       if (completed) {
         const output = new Map(members.map(({ blockId, record }) => [blockId, record!.translatedMarkdown!]))
-        await this.writeUnitResults(state, unit, output)
+        await this.writeUnitResults(state, unit, output, directories)
         unit.status = 'completed'
         unit.descriptor.status = 'completed'
         unit.provider = members[0]!.record!.provider
@@ -595,7 +597,7 @@ export class MarkdownTranslationPlanManager {
         unit.error = null
       } else if (failed && !attemptChanged && !pendingUnits.has(unit.descriptor.unitId)) {
         const output = new Map(members.map(({ blockId, index }) => [blockId, unit.sourceMarkdowns[index] ?? '']))
-        await this.writeUnitResults(state, unit, output)
+        await this.writeUnitResults(state, unit, output, directories)
         unit.status = 'failed'
         unit.descriptor.status = 'failed'
         unit.provider = null
@@ -605,7 +607,7 @@ export class MarkdownTranslationPlanManager {
         unit.status = 'pending'
         unit.descriptor.status = 'pending'
       }
-    }
+    })
   }
 
   private async persistAutoCompleted(state: PlanState, records: TranslationBlockRecord[]): Promise<void> {
@@ -711,12 +713,14 @@ export class MarkdownTranslationPlanManager {
     }
   }
 
-  private async writeUnitResults(state: PlanState, unit: UnitState, output: Map<string, string>): Promise<void> {
+  private async writeUnitResults(state: PlanState, unit: UnitState, output: Map<string, string>, batch?: Set<string>): Promise<void> {
+    const directories = batch ?? new Set<string>()
     const ordered = unit.blockIds.map((blockId) => output.get(blockId) ?? '')
     for (let index = 0; index < unit.blockResultPaths.length; index += 1) {
-      await this.atomicPlanWrite(state, unit.blockResultPaths[index]!, ordered[index] ?? '')
+      await this.atomicPlanWrite(state, unit.blockResultPaths[index]!, ordered[index] ?? '', directories)
     }
-    await this.atomicPlanWrite(state, unit.descriptor.resultPath, joinMarkdownBlocks(ordered))
+    await this.atomicPlanWrite(state, unit.descriptor.resultPath, joinMarkdownBlocks(ordered), directories)
+    if (!batch) for (const path of directories) await syncDirectory(path)
   }
 
   private async commitUnit(state: PlanState, unit: UnitState): Promise<void> {
@@ -927,26 +931,12 @@ export class MarkdownTranslationPlanManager {
     await rm(jobRoot, { recursive: true, force: true })
   }
 
-  private async atomicPlanWrite(state: PlanState, relativePath: string, content: string): Promise<void> {
-    await this.atomicWrite(this.resolvePlanPath(state, relativePath), content)
+  private async atomicPlanWrite(state: PlanState, relativePath: string, content: string, directories?: Set<string>): Promise<void> {
+    await atomicWrite(this.resolvePlanPath(state, relativePath), content, directories)
   }
 
   private async atomicOutputWrite(state: PlanState, relativePath: string, content: string): Promise<void> {
-    await this.atomicWrite(this.resolveOutputPath(state.root, relativePath), content)
-  }
-
-  private async atomicWrite(path: string, content: string): Promise<void> {
-    await mkdir(dirname(path), { recursive: true })
-    const temporary = `${path}.partial-${randomUUID()}`
-    try {
-      await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' })
-      const handle = await open(temporary, 'r+')
-      try { await handle.sync() } finally { await handle.close() }
-      await rename(temporary, path)
-      await syncDirectory(dirname(path))
-    } finally {
-      await rm(temporary, { force: true }).catch(() => undefined)
-    }
+    await atomicWrite(this.resolveOutputPath(state.root, relativePath), content)
   }
 
   private async fileExists(path: string): Promise<boolean> {

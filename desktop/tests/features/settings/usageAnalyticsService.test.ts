@@ -17,7 +17,7 @@ describe('UsageAnalyticsService', () => {
     temporaryDirectories.push(directory)
     const path = join(directory, 'usage.json')
     const service = new UsageAnalyticsService(path)
-    const task = fixtureTask('doc-1', '2026-09-19T04:00:00.000Z')
+    const task = fixtureTask('doc-1', new Date(2026, 8, 19, 0, 5).toISOString())
 
     await service.recordDocumentPages(task.id, task.createdAt, 14)
     await service.recordTokens('deepseek', { promptTokens: 7, completionTokens: 3, totalTokens: 10 }, new Date(2026, 8, 19, 15))
@@ -36,7 +36,7 @@ describe('UsageAnalyticsService', () => {
     const directory = await mkdtemp(join(tmpdir(), 'copilotix-usage-'))
     temporaryDirectories.push(directory)
     const service = new UsageAnalyticsService(join(directory, 'usage.json'))
-    const task = fixtureTask('doc-2', '2026-09-20T04:00:00.000Z')
+    const task = fixtureTask('doc-2', new Date(2026, 8, 20, 23, 55).toISOString())
 
     await service.recordDocumentPages(task.id, task.createdAt, 8)
     await service.recordDocumentPages(task.id, task.createdAt, 9)

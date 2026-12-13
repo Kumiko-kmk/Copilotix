@@ -24,6 +24,8 @@ export interface CopilotixTask {
    * keeps it so the parsed title can replace that provisional title; reads never return it.
    */
   titleSource?: 'pdf-metadata'
+  /** Initial parse checkpoint only. Reopening a task cannot start another range batch. */
+  parallelParsing?: boolean
   name: string
   sourcePath: string
   sourceHash: string

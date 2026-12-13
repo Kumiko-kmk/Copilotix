@@ -30,6 +30,38 @@ describe('shared model connections', () => {
     await runtime.run(connection, 'interactive', signal(), async () => 'recovered')
     expect(runtime.health(connection.connectionId).status).toBe('healthy')
   })
+  it('unblocks translation after accepted stream content while retaining capacity and honoring a later failure', async () => {
+    const runtime = new ModelRuntime(() => 0)
+    const stream = deferred(), translation = deferred()
+    let accept!: () => void
+    const first = runtime.run(connection, 'background', signal(), (accepted) => { accept = accepted; return stream.promise })
+    const send = vi.fn(() => translation.promise)
+    const others = Promise.allSettled(Array.from({ length: 24 }, () => runtime.run(connection, 'background', signal(), send)))
+    expect(send).not.toHaveBeenCalled()
+    accept()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(14))
+    stream.reject({ status: 503 })
+    await expect(first).rejects.toMatchObject({ status: 503 })
+    accept()
+    translation.resolve()
+    await others
+    expect(send).toHaveBeenCalledTimes(14)
+    expect(runtime.health(connection.connectionId)).toMatchObject({ status: 'cooldown', nextAllowedAt: 30_000 })
+  })
+  it('ignores content from a replaced connection and preserves a new probe', async () => {
+    const runtime = new ModelRuntime()
+    const stream = deferred(), replacement = deferred()
+    let accept!: () => void
+    const first = runtime.run(connection, 'background', signal(), (accepted) => { accept = accepted; return stream.promise })
+    const next = runtime.run({ ...connection, configVersion: 'replacement' }, 'background', signal(), () => replacement.promise)
+    accept()
+    stream.resolve()
+    await first
+    expect(runtime.health(connection.connectionId).status).toBe('probing')
+    replacement.resolve()
+    await next
+    expect(runtime.health(connection.connectionId).status).toBe('healthy')
+  })
   it('reserves the interactive slot and checks health again before queued work sends', async () => {
     const runtime = new ModelRuntime()
     await runtime.run(connection, 'background', signal(), async () => undefined)

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { DocumentModelStore } from '@features/document/utility'
-import { getSnapshot, resolveAnchor, resolveTranslations } from '@features/document/core'
+import { FIGURE_LAYOUT_VERSION, getSnapshot, resolveAnchor, resolveTranslations } from '@features/document/core'
 import { emptyMarkdownEdits } from '@features/document/contract/markdownEdits'
 import { documentContextChunks } from '../../../src/features/chat/utility/documentContextChunks'
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -34,6 +34,20 @@ describe('canonical document model', () => {
     expect(rebuilt.builds).toBe(1)
     expect(JSON.parse(await readFile(join(root, 'model', 'base.v1.json'), 'utf8')).digest).toBe(hash(JSON.stringify(base)))
   })
+  it('rebuilds old figure geometry without invalidating source anchors or translation block ids', async () => {
+    const { root, documentId } = await fixture()
+    const before = await new DocumentModelStore().ensureBase(documentId, root)
+    const old = { ...before, figureLayoutVersion: undefined, figures: [{ id: 'obsolete' }] }
+    await writeFile(join(root, 'model/base.v1.json'), JSON.stringify({ digest: hash(JSON.stringify(old)), base: old }))
+    const store = new DocumentModelStore()
+    const after = await store.ensureBase(documentId, root)
+    expect(store.builds).toBe(1)
+    expect(after.figureLayoutVersion).toBe(FIGURE_LAYOUT_VERSION)
+    expect(after.sourceVersion).toBe(before.sourceVersion)
+    expect(after.blocks).toEqual(before.blocks)
+    expect(after.figures).toEqual(before.figures)
+  })
+
   it('projects the same edits, deletions and order into reading, export and chat without rebuilding', async () => {
     const { root, documentId } = await fixture()
     const store = new DocumentModelStore(), base = await store.ensureBase(documentId, root)

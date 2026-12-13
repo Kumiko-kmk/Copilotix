@@ -281,6 +281,8 @@ export async function bootstrap(): Promise<void> {
 
   startup.phase = 'window-create'
   appShell.createMainWindow(() => paperChat.cancelAll())
+  // A Dock click can arrive while a large library or the scheduler is loading.
+  app.on('activate', () => appShell.show())
   startup.phase = 'tray-create'
   appShell.createTray()
 
@@ -326,6 +328,5 @@ export async function bootstrap(): Promise<void> {
   await jobScheduler.start()
   recoverPaperInsight()
 
-  app.on('activate', () => appShell.show())
   startup.phase = 'ready'
 }

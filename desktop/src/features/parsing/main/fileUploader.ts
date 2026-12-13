@@ -1,6 +1,6 @@
 import { openAsBlob } from 'node:fs'
 import { net } from 'electron'
-import type { FileUploader } from './parserClient'
+import { type FileUploader, parserRequestSignal } from './parserClient'
 
 type NetFetcher = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -23,13 +23,13 @@ export class ElectronFileUploader implements FileUploader {
       body,
       credentials: 'omit',
       redirect: 'follow',
-      signal: signal ?? AbortSignal.timeout(10 * 60 * 1000)
+      signal: parserRequestSignal(signal, 10 * 60 * 1000)
     }
     let response: Response
     try {
       response = await this.fetcher(uploadUrl, request)
     } catch (error) {
-      if (signal?.aborted || !isElectronConnectionError(error)) throw error
+      if (request.signal?.aborted || !isElectronConnectionError(error)) throw error
       // Some signed object-storage PUTs are closed by Chromium's network stack.
       // A PUT of the same immutable file to the same signed URL is safe to retry.
       response = await this.directFetcher(uploadUrl, request)

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, waitFor, act } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor, act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { acquirePdfDocument } from '../../../src/platform/pdf/renderer/pdfDocumentCache'
-import ReaderFigureSnapshot, { FIGURE_CACHE_BYTES, figureRegionCacheStats } from '../../../src/features/reader/renderer/components/ReaderFigureSnapshot'
-import type { ReaderFigureGroup } from '@features/document/core'
+import { useMarkdownFigures } from '../../../src/features/reader/renderer/components/useMarkdownFigures'
+import ReaderFigureSnapshot, { registerSavedFigureCrops, FIGURE_CACHE_BYTES, figureRegionCacheStats } from '../../../src/features/reader/renderer/components/ReaderFigureSnapshot'
+import type { ReaderBlock, ReaderFigureGroup } from '@features/document/core'
+import { beginFigureHandoff, offerSurface, takeSurface } from '../../../src/features/reader/renderer/components/figureHandoff'
 import { ensureFigureArtifacts, forgetConfirmedCrops } from '../../../src/features/reader/renderer/useFigureArtifacts'
 
 vi.mock('../../../src/platform/pdf/renderer/pdfDocumentCache', () => ({ acquirePdfDocument: vi.fn() }))
@@ -33,16 +35,19 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('figure rendering lifecycle', () => {
   it('materializes a newly imported paper without mounting the reader and reuses validated crops', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['png'], { type: 'image/png' })))
-    const persist = vi.fn(async (request: { figureId: string; pngBase64?: string }) => ({
-      imagePath: request.figureId === 'cached' || request.pngBase64 ? 'images/figures/ready.png' : null,
+    const png = Object.assign(new Blob(['png'], { type: 'image/png' }), {
+      arrayBuffer: async () => new Uint8Array([112, 110, 103]).buffer
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(png))
+    const persist = vi.fn(async (request: { figureId: string; pngBytes?: Uint8Array }) => ({
+      imagePath: request.figureId === 'cached' || request.pngBytes ? 'images/figures/ready.png' : null,
       sourceRevision: 'a'.repeat(64)
     }))
     vi.stubGlobal('copilotix', { cacheDocumentFigure: persist })
     const result = await ensureFigureArtifacts('document', 'new-import.pdf', [group, { ...group, id: 'cached' }], new AbortController().signal)
     expect(result).toEqual({ available: 2, failed: 0 })
     expect(renderPdf).toHaveBeenCalledTimes(1)
-    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ figureId: group.id, sourceRevision: 'a'.repeat(64), pngBase64: expect.any(String) }))
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ figureId: group.id, sourceRevision: 'a'.repeat(64), pngBytes: new Uint8Array([112, 110, 103]) }))
     expect(persist.mock.calls.filter(([request]) => request.figureId === 'cached')).toHaveLength(1)
     expect(release).toHaveBeenCalledOnce()
   })
@@ -62,6 +67,55 @@ describe('figure rendering lifecycle', () => {
     expect(cancel).toHaveBeenCalledOnce()
     expect(persist).toHaveBeenCalledOnce()
     expect(release).toHaveBeenCalled()
+  })
+
+  it.each(['ready', 'missing', 'stale', 'oversize'])('uses persisted full-size PNGs only when readable and current (%s)', async mode => {
+    const url = 'saved-' + mode + '.pdf'
+    const path = 'images/figures/figure-p1-000000000000000000000000.png'
+    vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob(), json: async () => ({ figures: [{
+      figureId: group.id, pageIndex: mode === 'stale' ? 2 : group.pageIndex, cropBox: group.cropBox, imagePath: path
+    }] }) }))
+    const close = vi.fn()
+    const decode = vi.fn(async () => {
+      if (mode === 'missing') throw Error('missing')
+      return { width: mode === 'oversize' ? 9800 : 1800, height: 2200, close }
+    })
+    vi.stubGlobal('createImageBitmap', decode)
+    registerSavedFigureCrops(url, 'copilotix-asset://test/')
+    const ready = vi.fn()
+    const view = render(<ReaderFigureSnapshot preRender pdfUrl={url} group={group} onRendered={vi.fn()} onStateChange={ready} />)
+    await waitFor(() => expect(ready).toHaveBeenCalledWith('ready'))
+    expect(decode).toHaveBeenCalledTimes(mode === 'stale' ? 0 : 1)
+    expect(close).toHaveBeenCalledTimes(mode === 'ready' || mode === 'oversize' ? 1 : 0)
+    if (mode === 'ready') {
+      expect(renderPdf).not.toHaveBeenCalled()
+      expect(view.container.querySelector('canvas')?.width).toBe(1800)
+    } else {
+      expect(renderPdf).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('changing a single crop does not strand its siblings or inherit stale status', () => {
+    const blocks = [{ role: 'content', markdown: '' }, { role: 'content', markdown: '' }] as ReaderBlock[]
+    const other = { ...group, id: 'other', ownerBlockIndex: 1 }
+    const { result, rerender } = renderHook((groups: ReaderFigureGroup[]) => useMarkdownFigures(blocks, groups, 'paper.pdf'),
+      { initialProps: [group, other] })
+    act(() => {
+      result.current.setFigureState(group.id, 'ready')
+      result.current.setFigureState(other.id, 'ready')
+    })
+    expect(result.current.figuresSettled).toBe(true)
+    rerender([{ ...group, status: 'ambiguous' }, other])
+    expect(result.current.readyFigureIds).toEqual(new Set([other.id]))
+    expect(result.current.figuresSettled).toBe(true)
+    rerender([{ ...group, pageIndex: 5 }, other])
+    expect(result.current.figuresSettled).toBe(false)
+    act(() => result.current.setFigureState(group.id, 'ready'))
+    expect(result.current.figuresSettled).toBe(true)
+    rerender([{ ...group, pageIndex: 5, pageSize: [610, 960] }, other])
+    expect(result.current.readyFigureIds).toEqual(new Set([other.id]))
+    act(() => result.current.setFigureState(group.id, 'failed'))
+    expect(result.current.figuresSettled).toBe(true)
   })
 
   it('pre-renders an offscreen figure without waiting for an intersection notification', async () => {
@@ -138,6 +192,46 @@ describe('figure rendering lifecycle', () => {
     expect(cancel).toHaveBeenCalled()
     expect(oldState).not.toHaveBeenCalledWith('ready')
     expect(release).toHaveBeenCalled()
+  })
+
+  it('moves a large exact crop across panes without decoding a second time and frees it on exit', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(2400)
+    const ready = vi.fn()
+    const props = { pdfUrl: 'transfer.pdf', group, preRender: true, onRendered: ready, onStateChange: vi.fn() }
+    const first = render(<ReaderFigureSnapshot {...props} />)
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(1))
+    const canvas = first.container.querySelector('canvas')!
+    expect(canvas.width * canvas.height * 4).toBeGreaterThan(FIGURE_CACHE_BYTES)
+    const end = beginFigureHandoff(props.pdfUrl)
+    first.unmount()
+    const translated = render(<ReaderFigureSnapshot {...props} />)
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(2))
+    end()
+    expect(translated.container.querySelector('canvas')).toBe(canvas)
+    expect(renderPdf).toHaveBeenCalledTimes(1)
+    translated.unmount()
+    expect(canvas.width).toBe(0)
+  })
+
+  it('never hands a detached surface to a different URL or geometry, and expires unclaimed pixels', async () => {
+    vi.useFakeTimers()
+    try {
+      const canvas = document.createElement('canvas')
+      const end = beginFigureHandoff('x')
+      expect(offerSurface('x', 'box', canvas)).toBe(true)
+      expect(takeSurface('y', 'box')).toBeUndefined()
+      expect(takeSurface('x', 'box2')).toBeUndefined()
+      const next = beginFigureHandoff('y')
+      expect(canvas.width).toBe(0)
+      const second = document.createElement('canvas')
+      end()
+      expect(offerSurface('x', 'box', second)).toBe(false)
+      expect(offerSurface('y', 'box', second)).toBe(true)
+      await vi.advanceTimersByTimeAsync(800)
+      expect(second.width).toBe(0)
+      expect(takeSurface('y', 'box')).toBeUndefined()
+      next()
+    } finally { vi.useRealTimers() }
   })
 
   it('evicts large completed crops by bytes rather than figure count', async () => {

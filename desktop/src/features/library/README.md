@@ -2,6 +2,12 @@
 
 文獻庫：導入（拖放、選檔、教程論文）、文獻與任務列表及其投影、首頁、文庫 3D 檔案頁、內容分類，以及文庫備份／恢復／遷移。介面契約見 [介面規範](../../../../docs/UI_PREFERENCES_ZH.md#文庫頁與-ai-解讀)，維護與恢復語義見 [文庫管理](../../../../docs/LIBRARY_MANAGEMENT_ZH.md)、[文庫分類](../../../../docs/LIBRARY_MANAGEMENT_ZH.md#文库分类)。
 
+## 導入與預熱
+
+`parallelParsing?: boolean` 是單篇導入用的選項。舊調用省略即用整篇。Renderer 根據檔案大小和頁數顯示選項與用量提示，Main 只傳選擇，Utility 在建立任務時將它轉存解析作業 checkpoint，無資料表變更。分段安全檢查、費用邊界與恢復見 [parsing](../parsing/README.md)。
+
+完整版 `useImportCovers` 在 PDF 正文有版本且進入翻譯時即可準備近期導入的視覺資源。進入文庫後由同一佇列接管優先級，進度變動不重做裁圖。所有入口仍核對工作流和已存檔案，只有完整封面上傳後才能展開。動畫的掃描光暈使用顯式平方運算，避免負數底數在 Metal 轉譯後產生未定義的黑色像素。測試須取樣 `decrypting` 期間的左側封面。
+
 ## 公開 API
 
 - `contract/`：`ipc.ts`（`documents:*`、`library:*`、`tutorial:import-paper` 與 `documents:changed`／`documents:open` 事件，`createLibraryApi`）、`rpc.ts`（`libraryOperations`：`tasks:*`、`documents:*`、`artifacts:record-revision`、`compute:hash-file`、`compute:import-pdf`、`compute:library-categories`、`library:check|manage`；`CoreListCursor`）、`taskRepository.ts`（Main 側的 `TaskRepositoryCompat` 埠，設定與閱讀器也經它讀寫任務）、`taskCompute.ts`（`TaskComputePort`）、`documentSchemas.ts`／`documentTypes.ts`（文獻、導入與舊任務投影的 schema 與型別）、`artifacts.ts`（`DocumentId`、`ArtifactKind`）、`pdfLimits.ts`、`librarySchemas`、`libraryCategories`、`pdfImport`、`tutorialSample`。
@@ -18,7 +24,7 @@
 
 完整跨頁封面在開檔動畫前完成 CPU 合成及 GPU 上傳；原有升起、鏡頭、玻璃曲線不等待外部工作。ArchiveDetail 只管理文字，不再清除／重建封面。尚未準備的冷檔先維持原瀏覽姿態，完整後才開始動畫；30 秒截止、失敗保留瀏覽，可重試，Esc／換篇／卸載取消並拒收晚到畫面，不能開到一半再補單頁或雙頁。封面按文檔版本、來源雜湊、整圖清單與已存評分指紋隔離；整圖已有可讀 PNG 時不重掃 PDF，缺圖不能誤存成合法單頁。
 
-封面門檻計入全部圖組提示，不論 complete、ambiguous 或 unsupported：只要論文有任何圖組提示而沒有已保存整圖清單，就不生成單頁，保持瀏覽姿態；裁圖只輸出 complete 圖組，因此全是 ambiguous／unsupported 的論文不會開檔。只有完全沒有圖組提示（或 Markdown 來源）才使用合法單頁。1.3.0 曾以 complete 過濾把這類論文存成可開啟單頁；持久封面記錄帶 `rule`（`ARCHIVE_COVER_RULE`，現為 2），讀到舊規則下的 single 時視為未命中並刪除，重新判定，spread 不受影響、不需重建，資料庫版本不變。回歸：`archiveCover.test.ts`（拒絕開檔、無提示仍單頁）、`archiveCoverStore.test.ts`（舊單頁失效、spread 保留）、E2E `paper-archive.spec.ts`「never cropped」（未裁圖論文提示失敗並留在瀏覽）；需要開檔的文庫 E2E 以 `seedReaderTask({ savedCoverFigure: true })` 種入已保存整圖，走真實跨頁路徑。
+封面門檻計入全部圖組提示，不論 complete、ambiguous 或 unsupported：只要論文有任何圖組提示而沒有已保存整圖清單，就不生成單頁，保持瀏覽姿態；裁圖只輸出 complete 圖組，若只有 ambiguous／unsupported，舊清單須能在正確頁面逐組覆蓋每個圖像，所有已存矩形均能對應且可合成跨頁，否則不開檔。存在 complete 時核對完整集合、ID、頁碼及裁圖矩形，殘缺或過期時先修復再驗證。只有完全沒有圖組提示（或 Markdown 來源）才使用合法單頁。1.3.0 曾以 complete 過濾把這類論文存成可開啟單頁；持久封面記錄帶 `rule`（`ARCHIVE_COVER_RULE`，現為 2），讀到舊規則下的 single 時視為未命中並刪除，重新判定，spread 不受影響、不需重建，資料庫版本不變。回歸：`archiveCover.test.ts`（拒絕開檔、無提示仍單頁）、`archiveCoverStore.test.ts`（舊單頁失效、spread 保留）、E2E `paper-archive.spec.ts`「never cropped」（未裁圖論文提示失敗並留在瀏覽）；需要開檔的文庫 E2E 以 `seedReaderTask({ savedCoverFigure: true })` 種入已保存整圖，走真實跨頁路徑。
 
 首頁快取 copilotix-archive-pages 按 PDF 內容 hash 保存最多160頁 WebP，失敗回退重繪。解碼後完整畫面以 48MiB LRU 限額保存，正在場景使用的畫面 pin 至紋理釋放；持久封面在獨立 `copilotix-archive-spreads` v1 庫，最多 128MiB／160 項，無需升級既有首頁庫。合成後清除首頁／圖頁 scratch canvas，位圖 decode 後釋放；IndexedDB／壓縮錯誤不阻止已準備畫面使用。只讀 `figureInsight.coverSource` 返回輕量指紋／幾何／權重，不讀全文、不觸發模型。文字進度事件不重傳紋理。
 

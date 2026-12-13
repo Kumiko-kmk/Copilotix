@@ -33,21 +33,21 @@ export async function setFigureDisplayChoice(documentId: string, figureId: strin
   notify()
 }
 
-/** What a figure shows without a stored choice: its PDF crop wherever one can be cut. */
-export function automaticFigureDisplay(status: ReaderFigureGroup['status']): FigureDisplayChoice {
-  return status === 'unsupported' ? 'parsed' : 'pdf'
+/** Conflicting geometry must not hide available original panels. */
+export function automaticFigureDisplay(status: ReaderFigureGroup['status'], preferParsed = false): FigureDisplayChoice {
+  return status === 'unsupported' || preferParsed ? 'parsed' : 'pdf'
 }
 
 /**
- * Applies the reader's choice on top of the automatic grouping. Figures show their PDF crop by
- * default, also when the panels could not be confirmed; "parsed" shows the parsed panels instead and
- * "pdf" forces the crop of a figure without a caption. Choosing the automatic display clears the choice.
+ * A saved choice overrides the automatic grouping, including a manually
+ * requested crop for a figure without a caption. An unconfirmed group with
+ * no usable parsed source can still display the original PDF region.
  */
 export function applyFigureDisplay(groups: readonly ReaderFigureGroup[], documentId: string, choices: Choices): ReaderFigureGroup[] {
   return groups.map((group) => {
     const choice = choices[group.id] ?? null
     const display = { documentId, automatic: group.status, choice }
-    const shown = choice ?? automaticFigureDisplay(group.status)
+    const shown = choice ?? automaticFigureDisplay(group.status, group.preferParsed)
     if (shown === 'pdf' && group.status !== 'complete') return { ...group, status: 'complete', reason: choice ? '已选择以 PDF 原图显示' : '默认以 PDF 原图显示', display }
     if (shown === 'parsed' && group.status === 'complete') return { ...group, status: 'ambiguous', reason: '已选择以解析子图显示', display }
     return { ...group, display }

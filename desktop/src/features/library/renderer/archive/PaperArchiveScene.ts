@@ -410,8 +410,11 @@ export class PaperArchiveScene {
         .replace('#include <emissivemap_fragment>', [
           '#include <emissivemap_fragment>',
           'float scanDistance = paperArchiveEdge() - paperArchiveFront();',
-          // A sharp line with a soft glow trailing into the frost.
-          'float scanLine = (exp(-pow(scanDistance / 0.011, 2.0)) + 0.32 * exp(-pow(scanDistance / 0.07, 2.0))) * step(0.001, uReveal) * step(uReveal, 0.999);',
+          // GLSL pow(x, 2.0) is undefined for x < 0. ANGLE/Metal can yield
+          // NaN across the frosted side, even when the scan is multiplied by zero.
+          'vec2 scanOffset = scanDistance / vec2(0.011, 0.07);',
+          'vec2 scanGlow = exp(-(scanOffset * scanOffset));',
+          'float scanLine = (scanGlow.x + 0.32 * scanGlow.y) * step(0.001, uReveal) * step(uReveal, 0.999);',
           'totalEmissiveRadiance += uScanColor * scanLine * 1.6;'
         ].join('\n'))
     }

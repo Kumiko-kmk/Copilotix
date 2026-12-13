@@ -21,6 +21,8 @@ export interface TaskComputePort {
   ensureDocumentModel?(documentId: string): Promise<DocumentModelDescriptor>
   hashFile(path: string): Promise<string>
   importPdf(sourcePath: string, documentId: string, options?: { skipFirstPage?: boolean }): Promise<{ sha256: string; size: number }>
+  parserRangeCount?(taskId: string, signal: AbortSignal): Promise<number>
+  assembleParserRanges?(taskId: string, jobId: string, pageCount: number, signal: AbortSignal): Promise<boolean>
   normalizeParserOutput(task: CopilotixTask, extractedDir: string, jobId?: string): Promise<NormalizeParserOutputResult>
   rebuildMappings(taskId: string, outputDir: string): Promise<void>
   /** Correct fragmented parser lines of a published parse from the PDF text layer. */

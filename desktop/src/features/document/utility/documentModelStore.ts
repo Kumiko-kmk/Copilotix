@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { z } from 'zod'
 import { PathPolicy } from '@platform/files/runtime/pathPolicy'
-import { buildDocumentBase, DOCUMENT_MODEL_VERSION, MARKDOWN_MAPPING_ALGORITHM_VERSION } from '../core'
+import { buildDocumentBase, DOCUMENT_MODEL_VERSION, FIGURE_LAYOUT_VERSION, MARKDOWN_MAPPING_ALGORITHM_VERSION } from '../core'
 import { blockMappingSchema } from '../contract/blockSchemas'
 import type { DocumentBase, DocumentModelDescriptor } from '../contract/documentModel'
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex')
@@ -12,6 +12,8 @@ export class DocumentModelStore {
   private pending = new Map<string, Promise<DocumentBase>>()
   private cache = new Map<string, DocumentBase>()
   private signatures = new Map<string, string>()
+  private digests = new WeakMap<DocumentBase, string>()
+  private weights = new Map<string, number>()
   sourceFiles?: (documentId: string, root: string) => [string, string, string]
   builds = 0
   ensureBase(documentId: string, root: string, files = this.sourceFiles?.(documentId, root) ?? ['full.md', 'block_list.json', 'layout.json']): Promise<DocumentBase> {
@@ -54,10 +56,13 @@ export class DocumentModelStore {
     const input = await this.inputs(root, files)
     const sourceVersion = this.version(input)
     const path = policy.resolveChild(root, 'model/base.v1.json')
-    let base: DocumentBase | undefined
+    let base: DocumentBase | undefined, digest = '', bytes = 0
     try {
       const raw = JSON.parse(await readFile(path, 'utf8')) as { base: DocumentBase; digest: string }
-      if (raw.digest === hash(JSON.stringify(raw.base)) && raw.base.documentId === documentId && raw.base.sourceVersion === sourceVersion && raw.base.modelVersion === DOCUMENT_MODEL_VERSION && Array.isArray(raw.base.content) && Array.isArray(raw.base.blocks) && typeof raw.base.markdown === 'string' && Array.isArray(raw.base.mappings)) base = raw.base
+      const encoded = JSON.stringify(raw.base)
+      digest = hash(encoded)
+      bytes = Buffer.byteLength(encoded)
+      if (raw.digest === digest && raw.base.documentId === documentId && raw.base.sourceVersion === sourceVersion && raw.base.modelVersion === DOCUMENT_MODEL_VERSION && raw.base.figureLayoutVersion === FIGURE_LAYOUT_VERSION && Array.isArray(raw.base.content) && Array.isArray(raw.base.blocks) && typeof raw.base.markdown === 'string' && Array.isArray(raw.base.mappings)) base = raw.base
     } catch { /* Derived cache can always be rebuilt from durable source files. */ }
     if (!base) {
       const parsed: unknown = input[1] ? JSON.parse(input[1]) : { mappings: [] }
@@ -66,10 +71,13 @@ export class DocumentModelStore {
       this.builds++
       if (this.version(await this.inputs(root, files)) !== sourceVersion) throw new Error('文档来源已变化，请重新读取')
       await mkdir(policy.resolveChild(root, 'model'), { recursive: true })
+      const encoded = JSON.stringify(base)
+      digest = hash(encoded)
+      bytes = Buffer.byteLength(encoded)
       const partial = policy.resolveChild(root, 'model/base.v1.' + randomUUID() + '.partial')
       try {
         const handle = await open(partial, 'wx')
-        try { await handle.writeFile(JSON.stringify({ digest: hash(JSON.stringify(base)), base })); await handle.sync() } finally { await handle.close() }
+        try { await handle.writeFile('{"digest":"' + digest + '","base":' + encoded + '}'); await handle.sync() } finally { await handle.close() }
         if (this.version(await this.inputs(root, files)) !== sourceVersion) throw new Error('文档来源已变化，请重新读取')
         await rename(partial, path)
       } finally { await rm(partial, { force: true }).catch(() => undefined) }
@@ -78,12 +86,20 @@ export class DocumentModelStore {
     if (this.version(await this.inputs(root, files)) !== sourceVersion || after !== await this.signature(root, files)) throw new Error('文档来源已变化，请重新读取')
     this.cache.delete(key); this.cache.set(key, base)
     this.signatures.set(key, after)
-    if (this.cache.size > 8) { const oldest = this.cache.keys().next().value!; this.cache.delete(oldest); this.signatures.delete(oldest) }
+    this.digests.set(base, digest)
+    this.weights.set(key, bytes)
+    // Serialized bytes are a lower bound for the retained object graph.
+    let weight = [...this.weights.values()].reduce((sum, n) => sum + n, 0)
+    while (this.cache.size > 8 || (this.cache.size > 1 && weight > 16 * 1024 * 1024)) {
+      const oldest = this.cache.keys().next().value!
+      weight -= this.weights.get(oldest)!
+      this.cache.delete(oldest); this.signatures.delete(oldest); this.weights.delete(oldest)
+    }
     return base
   }
   async descriptor(documentId: string, root: string): Promise<DocumentModelDescriptor> {
     const base = await this.ensureBase(documentId, root)
-    return { documentId, sourceVersion: base.sourceVersion, path: 'model/base.v1.json', digest: hash(JSON.stringify(base)) }
+    return { documentId, sourceVersion: base.sourceVersion, path: 'model/base.v1.json', digest: this.digests.get(base) ?? hash(JSON.stringify(base)) }
   }
 }
 export const documentModels = new DocumentModelStore()

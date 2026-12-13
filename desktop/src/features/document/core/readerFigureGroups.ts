@@ -1,10 +1,12 @@
+import { stackedCaptionSides } from './figureBands'
 import type { ReaderBlock } from './readerDocument'
 import type { BlockMapping } from '../contract/blocks'
-import { readFigureLayoutHints, type FigureBox, type FigureLayoutHint } from './readerFigureLayout'
+import { readFigureLayoutHints, validBox, type FigureBox, type FigureLayoutHint } from './readerFigureLayout'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 
 export type { FigureBox }
+export { validBox }
 export type FigureStatus = 'complete' | 'ambiguous' | 'unsupported'
 export interface FigureMember {
   mappingId?: string
@@ -35,6 +37,8 @@ export interface ReaderFigureGroup extends ReaderFigureGeometry {
   memberBlockIndexes: number[]
   captionMarkdown: string
   supportingTextsByBlock?: Record<number, string[]>
+  /** Keep source panels visible when the proposed crop could hide or duplicate unrelated content. */
+  preferParsed?: boolean
   /** Set by the reader when a display choice may apply (renderer/readerFigureDisplay.ts). */
   display?: { documentId: string; automatic: FigureStatus; choice: 'pdf' | 'parsed' | null }
 }
@@ -44,6 +48,7 @@ interface Entry {
   bbox: FigureBox
   pageSize: [number, number]
   parents: FigureLayoutHint[]
+  aggregate?: FigureBox
   blockPosition?: string
 }
 
@@ -51,7 +56,7 @@ const ASSETS = new Set(['image', 'chart', 'image_body', 'chart_body'])
 const CAPTIONS = new Set(['image_caption', 'chart_caption'])
 const FOOTNOTES = new Set(['image_footnote', 'chart_footnote'])
 const HEADERS = /^(?:header|footer|page_header|page_footer|page_number|page_num|page_count)$/u
-const FIGURE_PREFIX = /^\s*(?:(?:supplementary|extended\s+data)\s+)?(?:fig(?:ure)?\.?|[附補补]?圖|[附补]?图)\s*((?:[A-Z]\.?\s*)?\d+[A-Z]?)(?:\b|(?=[：:．.、\s]))/iu
+const FIGURE_PREFIX = /^\s*[*_]*(?:(?:supplementary|extended\s+data)\s+)?(?:fig(?:ure)?[.．]?|[附補补]?[圖图])\s*((?:[A-Z]\.?\s*)?\d+(?:[.-]\d+)*[A-Z]?)(?=$|[\s：:．.、|｜—–*_]|[\p{Script=Han}])/iu
 function captionLabel(markdown: string): string | undefined {
   return FIGURE_PREFIX.exec(captionFromMarkdown(markdown))?.[1]?.replace(/[.\s]/gu, '').toUpperCase()
 }
@@ -66,12 +71,13 @@ export function figureAssetName(value: string): string {
 export function isFigureLabel(value: string): boolean { return LABEL.test(value.trim()) }
 function type(entry: Entry): string { return entry.mapping.type.trim().toLowerCase().replace(/[\s-]+/gu, '_') }
 function isCaption(entry: Entry): boolean {
-  if (!FIGURE_PREFIX.test(entry.mapping.sourceText)) return false
+  const prefix = FIGURE_PREFIX.exec(entry.mapping.sourceText)
+  if (!prefix) return false
   if (CAPTIONS.has(type(entry))) return true
   // A body sentence such as "Figure 2 shows..." is not a figure caption.
-  return type(entry) === 'text' && (entry.parents.some(parent => parent.captionTexts.includes(entry.mapping.sourceText.trim())) ||
+  return ['text', 'table_caption', 'caption'].includes(type(entry)) && (entry.parents.some(parent => parent.captionTexts.includes(entry.mapping.sourceText.trim())) ||
     // Nature-style captions separate the number with a bar: "Figure 3 | From image to text".
-    /^[^:：]*\d+[A-Z]?\s*[.:：．、|｜]/iu.test(entry.mapping.sourceText))
+    /^[*_]*\s*[.:：．、|｜—–]/u.test(entry.mapping.sourceText.slice(prefix[0].length)))
 }
 function isAsset(entry: Entry): boolean { return ASSETS.has(type(entry)) }
 /** "Fig. 6 | Results…": Nature-style captions run the full figure width below (or beside) it. */
@@ -202,10 +208,15 @@ function entriesByPage(mappings: readonly BlockMapping[], hints: FigureLayoutHin
   for (const mapping of mappings) for (const [index, box] of mapping.boxes.entries()) {
     if (box.isDiscarded || !validBox(box.bbox, box.pageSize) || !Number.isInteger(box.pageIndex) || box.pageIndex < 0) continue
     const entries = pages.get(box.pageIndex) ?? []
+    const name = mapping.sourceAsset ? figureAssetName(mapping.sourceAsset) : undefined
     const parents = hints.filter(h => h.pageIndex === box.pageIndex &&
-      (mapping.sourceAsset ? h.assets.some(a => figureAssetName(a.sourceAsset) === figureAssetName(mapping.sourceAsset!) && overlap(a.bbox, box.bbox))
+      (name ? h.assets.some(a => figureAssetName(a.sourceAsset) === name && overlap(a.bbox, box.bbox))
         : h.captionTexts.includes(mapping.sourceText.trim()) || h.supportingTexts.includes(mapping.sourceText.trim())))
-    entries.push({ key: mapping.id + ':' + index, mapping, bbox: box.bbox, pageSize: box.pageSize, parents, blockPosition: box.blockPosition })
+    const parts = name ? parents.flatMap(h => h.assets.filter(a => a.aggregate?.every((v, i) => v === box.bbox[i]) &&
+      h.pageSize.every((v, i) => v === box.pageSize[i]) && figureAssetName(a.sourceAsset) === name)) : []
+    const part = parts.length === 1 ? parts[0] : undefined
+    entries.push({ key: mapping.id + ':' + index, mapping, bbox: part?.bbox ?? box.bbox, aggregate: part?.aggregate,
+      pageSize: box.pageSize, parents, blockPosition: box.blockPosition })
     pages.set(box.pageIndex, entries)
   }
   // Recover panels retained by the layout without inventing persisted mapping IDs.
@@ -214,7 +225,7 @@ function entriesByPage(mappings: readonly BlockMapping[], hints: FigureLayoutHin
     for (const [index, asset] of hint.assets.entries()) if (!entries.some(e =>
       e.mapping.sourceAsset && figureAssetName(e.mapping.sourceAsset) === figureAssetName(asset.sourceAsset) && overlap(e.bbox, asset.bbox))) {
       entries.push({ key: hint.id + ':' + index, mapping: { id: '', order: 0, type: 'image', sourceText: '',
-        sourceAsset: asset.sourceAsset, boxes: [] }, bbox: asset.bbox, pageSize: hint.pageSize, parents: [hint] })
+        sourceAsset: asset.sourceAsset, boxes: [] }, bbox: asset.bbox, aggregate: asset.aggregate, pageSize: hint.pageSize, parents: [hint] })
     }
     for (const [index, text] of hint.texts.entries()) {
       const existing = entries.find(e => !isAsset(e) && (e.mapping.sourceText.trim() === text.sourceText && overlap(e.bbox, text.bbox) ||
@@ -230,12 +241,6 @@ function entriesByPage(mappings: readonly BlockMapping[], hints: FigureLayoutHin
   }
   return pages
 }
-export function validBox(box: unknown, size: unknown): box is FigureBox {
-  return Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) &&
-    Array.isArray(size) && size.length === 2 && size.every(v => Number.isFinite(v) && v > 0) &&
-    box[0] >= 0 && box[1] >= 0 && box[2] > box[0] && box[3] > box[1] && box[2] <= size[0] && box[3] <= size[1]
-}
-
 /** One caption owns a spatial component, never merely its nearest row. */
 export function buildReaderFigureGeometries(mappings: readonly BlockMapping[], layoutJson?: string): ReaderFigureGeometry[] {
   const result: ReaderFigureGeometry[] = []
@@ -274,6 +279,7 @@ export function buildReaderFigureGeometries(mappings: readonly BlockMapping[], l
     const captionParts = new Set([...captionFamilies.values()].flat())
     const supporting = entries.filter(e => !captionParts.has(e) && isSupporting(e, assets))
     const barriers = entries.filter(e => captionParts.has(e) || (!isAsset(e) && !supporting.includes(e) && !HEADERS.test(type(e))))
+    const directions = stackedCaptionSides(captions, assets, barriers.filter(entry => !captionParts.has(entry)))
     const nodes = [...assets, ...supporting]
     const adjacency = new Map(nodes.map(e => [e, [] as Entry[]]))
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
@@ -312,15 +318,16 @@ export function buildReaderFigureGeometries(mappings: readonly BlockMapping[], l
       const caption = [...captions.filter(entry => (entry.mapping.id || entry.key) === captionId)].sort((a, b) =>
         Math.min(...assets.map(asset => distance(asset, a))) - Math.min(...assets.map(asset => distance(asset, b))))[0]!
       const foreignBarriers = barriers.filter(entry => !captionBoxes.includes(entry))
-      const closesRow = captionBoxes.some(part => closedRows.has(part))
+      // One-sided seeds prevent a nearer panel belonging to the next figure
+      // (or a noisy parser parent) from claiming both sides of a caption.
+      const side = directions.get(anchor) ?? (captionBoxes.some(part => closedRows.has(part)) ? 'above' : undefined)
       const eligible = assets.filter(asset => captionBoxes.some(part => !blocked(asset, part, foreignBarriers)) &&
-        (!closesRow || captionSide(asset, anchor) === 'above'))
+        (!side || captionSide(asset, anchor) === side))
       // Remember every structural panel, including those behind a barrier. Losing one
       // must invalidate the whole figure rather than silently cropping its nearest row.
-      // A bar caption that closes a row of panels owns the figure above it; a parser parent
-      // linking it to a panel below belongs to the next figure.
+      // A link across a confirmed caption boundary belongs to another figure.
       const structural = assets.filter(asset => captionBoxes.some(part => relatedParent(asset, part)) &&
-        (!closesRow || captionSide(asset, anchor) === 'above'))
+        (!side || captionSide(asset, anchor) === side))
       const reachableLinked = structural.filter(asset => eligible.includes(asset))
       const nearest = [...(reachableLinked.length ? reachableLinked : eligible)].sort((a, b) => distance(a, caption) - distance(b, caption))[0]
       // Parser parents are noisy: a caption can be attached to the next figure.
@@ -382,7 +389,10 @@ export function buildReaderFigureGeometries(mappings: readonly BlockMapping[], l
       const visual = proposal.members.filter(isAsset).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0] || a.key.localeCompare(b.key))
       const sorted = [...proposal.members].sort((a, b) => a.mapping.order - b.mapping.order)
       const size = proposal.caption?.pageSize ?? sorted[0]!.pageSize
-      const bodyBox = union((sorted.length ? sorted : [proposal.caption!]).map(e => e.bbox))
+      // Preserve any labels in the original parent only if all of its panels
+      // belong here. A split across independent captions keeps separate bounds.
+      const bodyBox = union((sorted.length ? sorted : [proposal.caption!]).map(e =>
+        e.aggregate && !assets.some(a => a.aggregate === e.aggregate && !sorted.includes(a)) ? e.aggregate : e.bbox))
       // A single resource's parser box can omit PDF text extending past its
       // sides (for example an attention diagram's title). A wider caption
       // supplies a horizontal figure corridor, without including its prose.
@@ -445,6 +455,14 @@ export function buildReaderFigureGeometries(mappings: readonly BlockMapping[], l
 }
 
 export function projectReaderFigureGroups(geometries: readonly ReaderFigureGeometry[], blocks: readonly ReaderBlock[], referenceBlocks?: readonly ReaderBlock[]): ReaderFigureGroup[] {
+  const referenceAssets = new Map<string, ReaderBlock[]>()
+  const referenceKey = (assets: string[]): string => [...assets].sort().join('\0')
+  for (const block of referenceBlocks ?? []) {
+    const names = markdownAssetSources(block.markdown).map(figureAssetName)
+    if (!names.length) continue
+    const key = referenceKey(names)
+    referenceAssets.set(key, [...(referenceAssets.get(key) ?? []), block])
+  }
   const blockAssets = blocks.map(block => markdownAssetSources(block.markdown).map(figureAssetName))
   const labels = blocks.map(block => captionLabel(block.markdown))
   const groups = geometries.flatMap(geometry => {
@@ -466,17 +484,14 @@ export function projectReaderFigureGroups(geometries: readonly ReaderFigureGeome
     const group: ReaderFigureGroup = { ...geometry, ownerBlockIndex: owner, captionBlockIndex: captionIndex,
       memberBlockIndexes: indexes, captionMarkdown: caption, supportingTextsByBlock: {} }
     const resolvedTexts = new Set<string>()
+    const texts = geometry.members.filter(member => member.kind === 'supporting').map(member => member.sourceText)
     for (const index of indexes) {
+      if (!texts.length) break
       const block = blocks[index]!
-      const assets = markdownAssetSources(block.markdown).map(figureAssetName)
-      const matchingAssets = assets.length ? referenceBlocks?.filter(source => {
-        const names = markdownAssetSources(source.markdown).map(figureAssetName)
-        return names.length === assets.length && assets.every(name => names.includes(name))
-      }) : []
+      const matchingAssets = referenceAssets.get(referenceKey(blockAssets[index]!))
       const reference = matchingAssets?.length === 1 ? matchingAssets[0] : referenceBlocks?.find(source =>
         source.annotationKey && source.annotationKey === block.annotationKey && block.mappingIds.length &&
         block.mappingIds.every(id => source.mappingIds.includes(id)))
-      const texts = geometry.members.filter(member => member.kind === 'supporting').map(member => member.sourceText)
       const projected = projectSupportingTexts(reference?.markdown ?? block.markdown, block.markdown, texts)
       projected.resolved.forEach(text => resolvedTexts.add(text))
       group.supportingTextsByBlock![index] = projected.texts
@@ -500,6 +515,10 @@ export function projectReaderFigureGroups(geometries: readonly ReaderFigureGeome
     group.status = 'ambiguous'
     group.reason = '同一阅读区块包含多个图区，保留完整来源'
   }
+  for (const group of groups) if (group.status === 'ambiguous' && group.assetSources.length) {
+    group.preferParsed = group.memberBlockIndexes.some(i => blockAssets[i]!.some(source =>
+      group.assetSources.some(asset => figureAssetName(asset) === source)))
+  }
   return groups
 }
 
@@ -509,6 +528,7 @@ const supportingCache = new Map<string, { texts: string[]; complete: boolean; re
 /** Cached: projecting figure groups again after an edit must not re-parse every figure paragraph. */
 function projectSupportingTexts(source: string, target: string, knownTexts: string[]): { texts: string[]; complete: boolean; resolved: string[] } {
   const key = [source, target, ...knownTexts].join('\u0000')
+  if (key.length > 4096) return computeSupportingTexts(source, target, knownTexts)
   let result = supportingCache.get(key)
   if (!result) {
     result = computeSupportingTexts(source, target, knownTexts)
@@ -555,10 +575,13 @@ export function buildReaderFigureGroups(blocks: readonly ReaderBlock[], mappings
 }
 const assetSourceCache = new Map<string, string[]>()
 export function markdownAssetSources(markdown: string): string[] {
+  // Do not pin thousands of ordinary paragraphs or large tables in a global cache.
+  if (!/!\[|<img\b/iu.test(markdown)) return []
+  if (markdown.length > 4096) return scanAssetSources(markdown)
   let sources = assetSourceCache.get(markdown)
   if (!sources) {
     sources = scanAssetSources(markdown)
-    if (assetSourceCache.size >= 8_000) assetSourceCache.delete(assetSourceCache.keys().next().value!)
+    if (assetSourceCache.size >= 2048) assetSourceCache.delete(assetSourceCache.keys().next().value!)
     assetSourceCache.set(markdown, sources)
   }
   return sources

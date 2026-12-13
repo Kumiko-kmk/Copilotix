@@ -29,14 +29,14 @@ export class ModelRuntime {
     old?.release?.()
   }
   clear(): void { for (const id of this.entries.keys()) this.reset(id) }
-  async execute<T>(request: ModelRequest, operation: (connection: ModelConnection) => Promise<{ value: T; usage: ModelUsage | null }>): Promise<ModelResult<T>> {
+  async execute<T>(request: ModelRequest, operation: (connection: ModelConnection, accepted: () => void) => Promise<{ value: T; usage: ModelUsage | null }>): Promise<ModelResult<T>> {
     let failure: unknown = new ModelConnectionUnavailable('', 0, 'unconfigured')
     const seen = new Set<string>()
     for (const connection of request.candidates) {
       if (seen.has(connection.connectionId)) continue
       seen.add(connection.connectionId)
       try {
-        const result = await this.run(connection, request.lane, request.signal, () => operation(connection))
+        const result = await this.run(connection, request.lane, request.signal, accepted => operation(connection, accepted))
         const metadata = { provider: connection.provider, connectionId: connection.connectionId, model: request.model, completion: 'completed' as const, usage: result.usage }
         if (result.usage) await Promise.resolve().then(() => this.usageObserver?.({ ...metadata, purpose: request.purpose })).catch(() => undefined)
         return { ...result, ...metadata }
@@ -68,7 +68,7 @@ export class ModelRuntime {
       throw new ModelConnectionUnavailable(connection.connectionId, e.nextAllowedAt, e.reason ?? 'disabled')
     }
   }
-  async run<T>(connection: ModelConnection, lane: 'interactive' | 'background', signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+  async run<T>(connection: ModelConnection, lane: 'interactive' | 'background', signal: AbortSignal, operation: (accepted: () => void) => Promise<T>): Promise<T> {
     signal.throwIfAborted()
     const e = this.entry(connection)
     this.check(connection, e)
@@ -82,6 +82,22 @@ export class ModelRuntime {
       e.status = 'probing'
       e.probe = new Promise<void>(resolve => { e.release = resolve })
     }
+    // A stream can authenticate long before its final token. Only its own first
+    // content can release the probe. Keep the queue slot until the stream ends.
+    const probe = probing ? e.probe : undefined
+    const ownsProbe = (): boolean => !!probe && e.probe === probe
+    const releaseProbe = (): void => {
+      if (!ownsProbe()) return
+      if (e.status === 'probing') e.status = 'unknown'
+      const release = e.release
+      e.probe = undefined; e.release = undefined
+      release?.()
+    }
+    const accepted = (): void => {
+      if (!ownsProbe() || signal.aborted || this.entries.get(connection.connectionId) !== e || e.status !== 'probing') return
+      e.status = 'healthy'
+      releaseProbe()
+    }
     let budget = this.queues.get(connection.quotaGroup)
     if (!budget) {
       budget = { interactive: new PQueue({ concurrency: 1 }), background: new PQueue({ concurrency: connection.provider === 'codex' ? 8 : 15 }) }
@@ -93,9 +109,9 @@ export class ModelRuntime {
         this.check(connection, e)
         if (this.entries.get(connection.connectionId) !== e) throw new ModelConnectionUnavailable(connection.connectionId, 0, 'configuration-changed')
         try {
-          const value = await operation()
+          const value = await operation(accepted)
           // Another in-flight failure must not be undone by a late successful response.
-          if (e.status === 'probing' || e.status === 'healthy') Object.assign(e, { status: 'healthy', failures: 0, nextAllowedAt: 0, reason: undefined })
+          if ((ownsProbe() && e.status === 'probing') || e.status === 'healthy') Object.assign(e, { status: 'healthy', failures: 0, nextAllowedAt: 0, reason: undefined })
           return value
         } catch (error) {
           if (this.entries.get(connection.connectionId) === e) {
@@ -110,18 +126,13 @@ export class ModelRuntime {
               const retryAfter = numericField(error, 'retryAfterMs')
               const delay = Math.max(Math.min(300_000, 30_000 * 2 ** Math.min(e.failures - 1, 4)), retryAfter ?? 0)
               Object.assign(e, { status: 'cooldown', reason: 'connection', nextAllowedAt: this.now() + delay })
-            } else if (probing && e.status === 'probing') e.status = kind === 'cancelled' ? 'unknown' : 'healthy'
+            } else if (ownsProbe() && e.status === 'probing') e.status = kind === 'cancelled' ? 'unknown' : 'healthy'
           }
           throw error
         }
       }, { signal }) as T
     } finally {
-      if (probing) {
-        if (e.status === 'probing') e.status = 'unknown'
-        const release = e.release
-        e.probe = undefined; e.release = undefined
-        release?.()
-      }
+      releaseProbe()
     }
   }
 }

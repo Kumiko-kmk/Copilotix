@@ -1,4 +1,4 @@
-import { access, copyFile, cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, cp, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -61,7 +61,7 @@ export interface E2EWorkspace {
 }
 
 export async function createE2EWorkspace(): Promise<E2EWorkspace> {
-  const root = await mkdtemp(join(tmpdir(), 'copilotix-e2e-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'copilotix-e2e-'))
   const userData = join(root, 'user-data')
   await mkdir(userData, { recursive: true })
   return {
@@ -83,6 +83,23 @@ export async function createE2EWorkspace(): Promise<E2EWorkspace> {
       }
     }
   }
+}
+
+// Delete test credentials in the same signed process that created them.
+// Cross-process deletes can block on a macOS Keychain access prompt. Keep
+// the per-service cleanup in workspace.cleanup as the failure path.
+export async function clearTestModelKeys(app: Awaited<ReturnType<typeof launchElectron>>, page: Page, workspace: E2EWorkspace) {
+  const isolated = await app.evaluate(({ app: main }, userData) => !main.isPackaged &&
+    process.env.NODE_ENV === 'test' && process.env.COPILOTIX_E2E_USER_DATA === userData && main.getPath('userData') === userData,
+  workspace.userData)
+  if (!isolated) throw new Error('Refusing to clear credentials outside the test workspace')
+  const cleared = await page.evaluate(async () => {
+    const { credentials: _credentials, ...settings } = await window.copilotix.getSettings()
+    const { settings: saved, fieldErrors } = await window.copilotix.saveSettings({ ...settings,
+      credentialMutations: { qwen: { action: 'clear' }, deepseek: { action: 'clear' } } })
+    return { fieldErrors, qwen: saved.credentials.qwen.state, deepseek: saved.credentials.deepseek.state }
+  })
+  expect(cleared).toEqual({ fieldErrors: {}, qwen: 'missing', deepseek: 'missing' })
 }
 
 export async function seedReaderTask(

@@ -101,6 +101,7 @@ export class DocumentCommandService {
         created.push({
           id,
           originalName: name,
+          ...(paths.length === 1 && options.parallelParsing === true ? { parallelParsing: true } : {}),
           title: options.useOriginalFilename ? originalFilenameTitle(name) : metadataTitle,
           ...(metadataTitle ? { titleSource: 'pdf-metadata' as const } : {}),
           name: metadataTitle ? `${metadataTitle}.pdf` : name,

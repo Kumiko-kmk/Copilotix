@@ -15,6 +15,7 @@ export const copilotixTaskSchema: z.ZodType<CopilotixTask> = z.object({
   originalName: safeName,
   title: z.string().max(32_768).refine(noNul, '标题不能包含 NUL 字符').nullable(),
   titleSource: z.literal('pdf-metadata').optional(),
+  parallelParsing: z.boolean().optional(),
   name: safeName,
   sourcePath: boundedPath,
   sourceHash: z.string().min(1).max(512),
@@ -110,6 +111,7 @@ export type DocumentDetails = z.infer<typeof documentDetailsSchema> & { base?: D
 
 export const importDocumentsRequestSchema = z.object({
   createDuplicates: z.boolean().optional(),
+  parallelParsing: z.boolean().optional(),
   useOriginalFilename: z.boolean().optional()
 }).strict()
 export type ImportDocumentsRequest = z.infer<typeof importDocumentsRequestSchema>

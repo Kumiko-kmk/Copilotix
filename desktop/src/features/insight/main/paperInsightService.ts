@@ -7,9 +7,10 @@ import { createHash } from 'node:crypto'
 
 import { buildFullBriefContext, PaperBriefInputError } from '../core/paperBrief/context'
 import { briefSourceSchema, briefContextResultSchema, type BriefSource } from '../core/paperBrief/contracts'
+import { focusedRevision, nestedBrief, validatedDraft, type BriefRevision } from '../core/paperBrief/revision'
 import { paperBriefModelOutputSchema } from '../core/paperBrief/schema'
 import type { ModelGateway } from '@platform/models/main/modelGateway'
-import { assembleBrief, buildBriefMessages, buildBriefRepairMessage, clipPreviousAnswer, parseBriefResponse, PAPER_BRIEF_REQUEST, PAPER_BRIEF_MAX_REQUEST_BYTES, type PaperBrief } from '../core/paperBrief'
+import { assembleBrief, buildBriefMessages, buildBriefRepairMessage, clipPreviousAnswer, PAPER_BRIEF_REQUEST, PAPER_BRIEF_MAX_REQUEST_BYTES, type PaperBrief } from '../core/paperBrief'
 import type { BriefContextResult, BriefAnchor } from '../core/paperBrief/contracts'
 import { paperInsightStateSchema, paperInsightRequestSchema, type PaperInsightState, type BriefPhase } from '../contract/paperInsight'
 import { resolvePaperChatModel, type PaperChatProvider } from '@features/chat/contract/paperChatSchemas'
@@ -206,12 +207,14 @@ export class PaperInsightService {
       this.phase(run, 'context')
       const context = await this.deps.context(documentId, signal)
       if (context.documentId !== documentId) throw new Error('scope mismatch')
-      const messages = buildBriefMessages(context.context)
+      let messages: ReturnType<typeof buildBriefMessages> = []
       let selected: PaperChatProvider | undefined
+      let revision: BriefRevision | undefined
       // The fallback provider starts from a clean prompt with its own repair attempt.
       const switchTo = (next: PaperChatProvider, category: string): void => {
         this.deps.log?.({ documentId, status: 'fallback', from: provider, to: next, category, ...(problems ? { problems } : {}) })
         selected = next
+        revision = undefined
         messages.splice(2)
       }
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -222,6 +225,7 @@ export class PaperInsightService {
         if (auth.reason !== undefined) { report('unavailable'); this.emit(documentId, { status: 'unavailable', reason: auth.reason }); return }
         stage = 'generate'; provider = auth.provider; attempts++
         selected = provider
+        if (!attempt) messages = buildBriefMessages(context.context, auth.provider !== 'codex')
         this.phase(run, 'modelQueue', attempts, attempt > 0)
         let answer = ''
         let usage: Awaited<ReturnType<PaperInsightDependencies['stream']>>
@@ -255,18 +259,14 @@ export class PaperInsightService {
         this.phase(run, 'checking')
         this.deps.log?.({ documentId, status: 'model-response', provider, model: auth.model, attempt: attempts,
           repair: attempt > 0, outputChars: answer.length, ...run.timing.snapshot() })
-        let parsed = parseBriefResponse(answer, { lengths: attempt === 0, requireAnalysis: true })
-        if (parsed.ok) {
-          const ids = new Set(context.context.excerpts.map(excerpt => excerpt.id))
-          const invalid = parsed.content.analysis?.conclusions.flatMap((point, index) =>
-            point.anchors.length && point.anchors.every(id => ids.has(id)) ? [] :
-              [`analysis.conclusions.${index}.anchors：请引用实际支持本结论的原文分块编号`]) ?? []
-          if (invalid.length) parsed = { ok: false, problems: invalid }
-        }
+        const candidate = auth.provider === 'codex' ? answer : nestedBrief(answer)
+        const parsed = validatedDraft(revision?.candidates(answer) ?? [candidate], new Set(context.context.excerpts.map(excerpt => excerpt.id)))
         if (!parsed.ok) {
           problems = problemFields(parsed.problems)
           if (attempt === 0) {
-            messages.push({ role: 'assistant', content: clipPreviousAnswer(answer) }, buildBriefRepairMessage(parsed.problems))
+            revision = auth.provider === 'codex' ? undefined : focusedRevision(candidate, parsed.problems)
+            messages.push({ role: 'assistant', content: revision ? answer : clipPreviousAnswer(answer) },
+              revision?.message ?? buildBriefRepairMessage(parsed.problems, auth.provider !== 'codex'))
             continue
           }
           // The strict length contract can defeat one model; another enabled provider gets a full try.

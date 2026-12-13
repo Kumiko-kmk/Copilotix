@@ -1,4 +1,4 @@
-import { figureAssetName, type FigureBox, type ReaderFigureGroup } from '@features/document/core'
+import { figureAssetName, validBox, type FigureBox, type ReaderFigureGroup } from '@features/document/core'
 
 /**
  * A figure the reader cannot crop from the PDF (no confirmed caption or boundary, or a failed
@@ -40,6 +40,15 @@ export function figureMosaic(group: Pick<ReaderFigureGroup, 'members' | 'pageSiz
     seen.add(name)
     return true
   })
+  // Never paint a big parent rectangle over a different tile or silently
+  // collapse a repeated source file used at more than one position.
+  if (panels.length !== group.members.filter(m => m.kind === 'asset').length ||
+    panels.some(({ bbox: a }, i) => !validBox(a, group.pageSize) || panels.some(({ bbox: b }, j) => {
+      if (j >= i) return false
+      const x = Math.min(a[2], b[2]) - Math.max(a[0], b[0])
+      const y = Math.min(a[3], b[3]) - Math.max(a[1], b[1])
+      return x > 0.1 * Math.min(a[2] - a[0], b[2] - b[0]) && y > 0.1 * Math.min(a[3] - a[1], b[3] - b[1])
+    }))) return null
   if (panels.length < 2 || !panels.some((a, i) => panels.some((b, j) => i !== j && sideBySide(a.bbox, b.bbox)))) return null
   const x0 = Math.min(...panels.map(p => p.bbox[0])), y0 = Math.min(...panels.map(p => p.bbox[1]))
   const x1 = Math.max(...panels.map(p => p.bbox[2])), y1 = Math.max(...panels.map(p => p.bbox[3]))

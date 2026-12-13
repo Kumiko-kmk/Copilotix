@@ -1,9 +1,9 @@
-import { createWriteStream } from 'node:fs'
 import { open, rm } from 'node:fs/promises'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { AppSettings } from '@features/settings/contract/settingsTypes'
 import type { HealthResult, CopilotixTask } from '@features/library/contract/documentTypes'
+import { pageRanges, remoteRangeId } from '../core/pageRanges'
 import { PARSER_API_ORIGIN } from '../contract/parserApi'
 
 export type OfficialTaskState = 'waiting-file' | 'pending' | 'running' | 'converting' | 'done' | 'failed'
@@ -43,6 +43,7 @@ export interface FileUploader {
 }
 
 export interface ParserClient {
+  createRangeBatch?(task: CopilotixTask, pages: number, token: string, signal: AbortSignal): Promise<BatchSubmission>
   verifyToken(token?: string | null): Promise<HealthResult>
   createUploadBatch(tasks: CopilotixTask[], settings: AppSettings, token?: string | null, signal?: AbortSignal): Promise<BatchSubmission>
   uploadFile(filePath: string, uploadUrl: string, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<void>
@@ -125,7 +126,7 @@ export class OfficialParserClient implements ParserClient {
     options: OfficialParserClientOptions = {}
   ) {
     this.waitingFileTimeoutMs = options.waitingFileTimeoutMs ?? 2 * 60 * 1000
-    this.pollIntervalMs = options.pollIntervalMs ?? 2_000
+    this.pollIntervalMs = options.pollIntervalMs ?? 1_150
     this.maxWaitMs = options.maxWaitMs ?? 6 * 60 * 60 * 1000
   }
 
@@ -159,30 +160,40 @@ export class OfficialParserClient implements ParserClient {
   }
 
   async createUploadBatch(tasks: CopilotixTask[], _settings: AppSettings, token?: string | null, signal?: AbortSignal): Promise<BatchSubmission> {
+    return this.requestUploads(tasks.map(task => ({ name: task.originalName || task.name, data_id: task.id })), token, signal)
+  }
+
+  async createRangeBatch(task: CopilotixTask, pages: number, token: string, signal: AbortSignal): Promise<BatchSubmission> {
+    return this.requestUploads(pageRanges(pages).map(({ from, to }, i) => ({
+      name: 'document-' + (i + 1) + '.pdf', data_id: remoteRangeId(task.id, i), page_ranges: (from + 1) + '-' + to
+    })), token, signal)
+  }
+
+  private async requestUploads(files: Array<{ name: string; data_id: string; page_ranges?: string }>, token?: string | null, signal?: AbortSignal): Promise<BatchSubmission> {
     if (!token?.trim()) throw new Error('未配置 Parser API Token')
-    if (tasks.length === 0) throw new Error('没有可提交的 PDF')
+    if (files.length === 0) throw new Error('没有可提交的 PDF')
     const response = await this.fetcher(`${PARSER_API_ORIGIN}/api/v4/file-urls/batch`, {
       method: 'POST',
       headers: { ...authHeaders(token), 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        files: tasks.map((task) => ({ name: task.originalName || task.name, data_id: task.id })),
+        files,
         model_version: 'vlm',
         enable_formula: true,
         enable_table: true
       }),
-      signal: signal ?? AbortSignal.timeout(30_000)
+      signal: parserRequestSignal(signal, 30_000)
     })
     const payload = await requireSuccess<UploadBatchData>(response, '申请文件上传链接失败')
     if (!payload.data || typeof payload.data.batch_id !== 'string' || !Array.isArray(payload.data.file_urls)) {
       throw new Error('Parser API 返回了无效的批次信息')
     }
-    if (payload.data.file_urls.length !== tasks.length) throw new Error('Copilotix 返回的上传链接数量与文件数量不一致')
+    if (payload.data.file_urls.length !== files.length) throw new Error('Copilotix 返回的上传链接数量与文件数量不一致')
 
     return {
       batchId: payload.data.batch_id,
-      uploads: tasks.map((task, index) => ({
-        taskId: task.id,
-        dataId: task.id,
+      uploads: files.map((file, index) => ({
+        taskId: file.data_id,
+        dataId: file.data_id,
         uploadUrl: requireHttpsUrl(payload.data!.file_urls[index]!, '上传链接')
       }))
     }
@@ -204,7 +215,7 @@ export class OfficialParserClient implements ParserClient {
     if (!token?.trim()) throw new Error('未配置 Parser API Token')
     const response = await this.fetcher(
       `${PARSER_API_ORIGIN}/api/v4/extract-results/batch/${encodeURIComponent(batchId)}`,
-      { headers: authHeaders(token), signal: signal ?? AbortSignal.timeout(30_000) }
+      { headers: authHeaders(token), signal: parserRequestSignal(signal, 30_000) }
     )
     const payload = await requireSuccess<RawBatchResultData>(response, '查询 Copilotix 批次结果失败')
     if (!payload.data || !Array.isArray(payload.data.extract_result)) throw new Error('Parser API 返回了无效的批次结果')
@@ -258,17 +269,24 @@ export class OfficialParserClient implements ParserClient {
         })
       ) return result
       await delay(delayMs, signal)
-      delayMs = Math.min(10_000, Math.max(this.pollIntervalMs, Math.round(delayMs * 1.15)))
+      // Keep completion latency bounded during short active jobs. Slow batches
+      // still back off, including queues waiting on the upstream service.
+      if (Date.now() - startedAt >= 25_000) delayMs = Math.min(10_000, Math.max(this.pollIntervalMs, Math.round(delayMs * 1.25)))
     }
     throw new Error('等待 Copilotix 解析结果超时')
   }
 
   async downloadResult(resultUrl: string, destinationPath: string, signal?: AbortSignal): Promise<void> {
+    const url = requireHttpsUrl(resultUrl, '结果下载链接')
+    const download = parserRequestSignal(signal, 10 * 60 * 1000)
+    download.throwIfAborted()
+    // Own the path before entering the cleanup scope. A failed exclusive
+    // create must never unlink an existing file.
+    const destination = await open(destinationPath, 'wx')
     let completed = false
+    let response: Response | undefined
     try {
-      const response = await this.fetcher(requireHttpsUrl(resultUrl, '结果下载链接'), {
-        signal: signal ?? AbortSignal.timeout(10 * 60 * 1000)
-      })
+      response = await this.fetcher(url, { signal: download })
       if (!response.ok) throw new Error(`下载解析结果失败（HTTP ${response.status}）`)
       const contentLengthHeader = response.headers.get('content-length')
       if (contentLengthHeader !== null) {
@@ -296,18 +314,14 @@ export class OfficialParserClient implements ParserClient {
       await pipeline(
         Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>),
         limiter,
-        createWriteStream(destinationPath, { flags: 'wx' }),
-        { signal }
+        destination.createWriteStream({ flush: true }),
+        { signal: download }
       )
       if (header.length < 4 || header[0] !== 0x50 || header[1] !== 0x4b) throw new Error('Copilotix 解析结果不是有效的 ZIP 文件')
-      const handle = await open(destinationPath, 'r+')
-      try {
-        await handle.sync()
-      } finally {
-        await handle.close()
-      }
       completed = true
     } finally {
+      if (response?.body && !response.body.locked) await response.body.cancel().catch(() => undefined)
+      await destination.close()
       if (!completed) await rm(destinationPath, { force: true }).catch(() => undefined)
     }
   }
@@ -393,14 +407,23 @@ function requireHttpsUrl(value: string, label: string): string {
   return url.toString()
 }
 
+/** Supplying a job signal must not disable individual HTTP deadlines. */
+export function parserRequestSignal(job: AbortSignal | undefined, timeout: number): AbortSignal {
+  const deadline = AbortSignal.timeout(timeout)
+  return job ? AbortSignal.any([job, deadline]) : deadline
+}
 
 function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(new Error('请求已取消'))
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, milliseconds)
-    signal?.addEventListener('abort', () => {
+    const cancel = (): void => {
       clearTimeout(timer)
       reject(new Error('请求已取消'))
-    }, { once: true })
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', cancel)
+      resolve()
+    }, milliseconds)
+    signal?.addEventListener('abort', cancel, { once: true })
   })
 }

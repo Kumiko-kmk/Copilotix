@@ -350,3 +350,39 @@ export function resolveMarkdownReferences(tree: unknown): void {
 export function isLocalMarkdownImage(url: string): boolean {
   return Boolean(url) && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/iu.test(url)
 }
+
+export interface MarkdownImageLocation { url: string; start: number; end: number; html: boolean }
+
+/** Original source offsets only. In particular, Markdown-looking literals in
+ * code, equations and escaped text must never become asset references. */
+export function markdownImageLocations(markdown: string): MarkdownImageLocation[] {
+  const tree = processor.parse(markdown) as Node
+  const definitions = new Map<string, string>()
+  const collectDefinitions = (node: Node): void => {
+    if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier.toLowerCase(), node.url)
+    node.children?.forEach(collectDefinitions)
+  }
+  collectDefinitions(tree)
+  const images: MarkdownImageLocation[] = []
+  const record = (url: string, start?: number, end?: number, html = false): void => {
+    if (start !== undefined && end !== undefined && isLocalMarkdownImage(url)) {
+      images.push({ url, start, end, html })
+    }
+  }
+  const visit = (node: Node): void => {
+    const start = node.position?.start.offset, end = node.position?.end.offset
+    if (node.type === 'image' && node.url) record(node.url, start, end)
+    else if (node.type === 'imageReference' && node.identifier) {
+      const url = definitions.get(node.identifier.toLowerCase())
+      if (url) record(url, start, end)
+    } else if (node.type === 'html' && start !== undefined && end !== undefined) {
+      const html = markdown.slice(start, end)
+      for (const match of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/giu)) {
+        record(match[1]!, start + match.index, start + match.index + match[0].length, true)
+      }
+    }
+    node.children?.forEach(visit)
+  }
+  visit(tree)
+  return images.sort((a, b) => a.start - b.start)
+}

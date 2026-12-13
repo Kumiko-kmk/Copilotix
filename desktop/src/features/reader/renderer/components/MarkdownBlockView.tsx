@@ -110,7 +110,7 @@ export const MarkdownBlockView = React.memo(function MarkdownBlockView(props: {
         props.onEditRequest(props.block.annotationKey, event.currentTarget)
       }}
     >
-      {props.editor ?? (props.figureGroups && props.pdfUrl ? (
+      {props.editor ?? (props.figureGroups && (props.pdfUrl || props.figureGroups.some(group => props.figureMosaics.has(group.id))) ? (
         <FigureBlockPresentation
           block={props.block}
           blockIndex={props.blockIndex}
@@ -133,13 +133,14 @@ export function FigureBlockPresentation(props: {
   block: ReaderBlock
   blockIndex: number
   groups: ReaderFigureGroup[]
-  pdfUrl: string
+  pdfUrl?: string
   assetBaseUrl: string
   onRendered(): void
   readyFigureIds: ReadonlySet<string>
   mosaics: ReadonlyMap<string, FigureMosaic>
   onStateChange(id: string, state: FigureRenderState): void
 }): React.JSX.Element {
+  const pdfUrl = props.pdfUrl
   const owners = props.groups.filter(group => group.ownerBlockIndex === props.blockIndex)
   const isCaption = props.groups.some(group => props.blockIndex === group.captionBlockIndex)
   const presentation = React.useMemo(() => {
@@ -163,10 +164,10 @@ export function FigureBlockPresentation(props: {
   const source = <SafeMarkdown markdown={props.block.markdown} assetBaseUrl={props.assetBaseUrl} figurePresentation={stablePresentation} />
   return (
     <>
-      {owners.filter(group => group.status === 'complete').map(group => (
+      {pdfUrl && owners.filter(group => group.status === 'complete').map(group => (
         <ReaderFigureSnapshot
-          key={props.pdfUrl + '|' + group.id}
-          pdfUrl={props.pdfUrl}
+          key={pdfUrl + '|' + group.id}
+          pdfUrl={pdfUrl}
           group={group}
           preRender
           onRendered={props.onRendered}

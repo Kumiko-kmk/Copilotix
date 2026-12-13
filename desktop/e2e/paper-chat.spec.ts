@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { createE2EWorkspace, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { clearTestModelKeys, createE2EWorkspace, openPaperFromLibrary, seedReaderTask } from './helpers'
 
 test('reuses the translation API and switches chat models without a second settings page', async () => {
   test.setTimeout(60_000)
@@ -85,6 +85,7 @@ test('reuses the translation API and switches chat models without a second setti
     await window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '设置' }).click()
     await expect(window.getByRole('region', { name: '服务连接' })).toBeVisible()
     await expect(window.getByRole('button', { name: 'Chat', exact: true })).toHaveCount(0)
+    await clearTestModelKeys(app, window, workspace)
   } catch (error) {
     await test.info().attach('application-log', { body: await readFile(join(workspace.userData, 'copilotix-desktop.log')), contentType: 'text/plain' })
     throw error

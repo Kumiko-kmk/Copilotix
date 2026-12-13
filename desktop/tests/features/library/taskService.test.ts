@@ -107,11 +107,11 @@ describe("taskService", () => {
       const service = new TaskService(repository, settings, fixtureTaskCompute, new PathPolicy(), { jobRepository: jobs })
 
       try {
-        const { created } = await service.importPaths([source], { createDuplicates: false, useOriginalFilename: true })
+        const { created } = await service.importPaths([source], { createDuplicates: false, useOriginalFilename: true, parallelParsing: true })
         expect(created[0]).toMatchObject({ originalName: 'paper.pdf', title: 'paper' })
         const parseJobs = jobs.list({ documentId: created[0]!.id, kind: 'parse' })
         expect(parseJobs).toHaveLength(1)
-        expect(parseJobs[0]).toMatchObject({ status: 'queued', attempt: 0 })
+        expect(parseJobs[0]).toMatchObject({ status: 'queued', attempt: 0, checkpoint: { parallelParsing: true } })
         expect(client.createCalls).toBe(0)
 
         const { created: duplicate } = await service.importPaths([source], { createDuplicates: false })

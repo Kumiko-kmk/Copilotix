@@ -11,6 +11,10 @@ AI 檔案卡（paper brief，文庫詳情頁）與圖片解讀（閱讀器圖組
 - `utility/index.ts`：`createInsightOperations`（Utility handler）、`PaperInsightStore`、`FigureInsightStore`（文庫分類與問答圖片取用）。
 - `renderer/index.ts`：`usePaperInsight`、`PaperInsightActions`。
 
+## 雲端回覆與修訂
+
+`core/paperBrief/revision.ts` 將雲端模型的欄位轉回既有 v2 結構，僅對已知且可完整解析的草稿做定點修訂。未知欄位、重複結論或無效證據仍被拒絕。修訂與首次回覆共用完整校驗，不能把未經檢查的部分結果交給儲存層。Codex 保留結構化輸出，舊檔與 IPC 不需升級。
+
 ## 文庫小型目錄
 
 `PaperInsightSource.list?`／preload `paperInsight.list?({documentIds})` 經 `paperInsight:list` IPC、`insight:list` Core RPC 一次讀取最多 200 篇本地快照，直接回傳陣列。`ArchiveInsightSnapshot` 包含文檔 ID、與文庫 summary 同投影的 `updatedAt`／`workflowStatus`、`savedStatus`（ready／missing／stale／failed）、`ready`、譯名、關鍵詞與一句話總結；不傳路徑、全文、摘錄或圖片。方法為可選以兼容既有呼叫與測試替身，Main／Utility／Preload 隨同一應用版本更新，無 migration 或持久化格式變更。

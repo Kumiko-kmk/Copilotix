@@ -39,8 +39,9 @@ export async function readFigureArtifacts(outputDir: string, revision: string, g
   let manifest: z.infer<typeof manifestSchema>
   try { manifest = manifestSchema.parse(JSON.parse(await readFile(join(outputDir, 'figures.json'), 'utf8'))) } catch { return [] }
   const valid: FigureArtifact[] = []
+  const complete = new Map(geometries.filter(g => g.status === 'complete').map(g => [g.id, g]))
   for (const artifact of manifest.figures) {
-    const geometry = geometries.find(g => g.status === 'complete' && g.id === artifact.figureId)
+    const geometry = complete.get(artifact.figureId)
     if (!geometry || artifact.sourceRevision !== revision || artifact.imagePath !== figureImagePath(geometry, revision)) continue
     try {
       const path = join(outputDir, artifact.imagePath)
@@ -70,9 +71,8 @@ export async function writeDerivedFile(path: string, data: Buffer | string): Pro
   } finally { await rm(partial, { force: true }).catch(() => undefined) }
 }
 export async function storeFigureArtifact(outputDir: string, revision: string, geometry: ReaderFigureGeometry,
-  pngBase64: string, previous: readonly FigureArtifact[]): Promise<FigureArtifact> {
-  const png = Buffer.from(pngBase64, 'base64')
-  if (png.toString('base64') !== pngBase64) throw new Error('整图编码无效')
+  pngBytes: Uint8Array, previous: readonly FigureArtifact[]): Promise<FigureArtifact> {
+  const png = Buffer.from(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength)
   const [width, height] = pngSize(png)
   const ratio = (geometry.cropBox[2] - geometry.cropBox[0]) / (geometry.cropBox[3] - geometry.cropBox[1])
   if (Math.abs(width - ratio * height) > ratio + 1) throw new Error('整图比例与 PDF 裁图不一致')

@@ -5,7 +5,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import archiver from 'archiver'
 import type { BlockMapping } from '@features/document/contract/blocks'
 import type { DocumentPayload, CopilotixTask } from '@features/library/contract/documentTypes'
 import type { TranslatedMarkdownBlock } from '@features/document/contract/translation'
@@ -15,7 +14,7 @@ import type { TaskComputePort } from '@features/library/contract/taskCompute'
 import { BLOCK_MAPPING_VERSION } from '@features/parsing/core'
 import { type EditableBlock, type MarkdownEditsFile, type ResolvedMarkdownEdits } from '@features/document/contract/markdownEdits'
 import { readMarkdownEditsFile } from '@features/document/runtime'
-import { projectFigureMarkdown, type FigureArtifact } from '../core/figureArtifacts'
+import { projectFigureMarkdown, indexFigureMarkdown, type FigureMarkdownIndex, type FigureArtifact } from '../core/figureArtifacts'
 import type { CacheDocumentFigureRequest, CacheDocumentFigureResult } from '../contract/readerSchemas'
 import { figureGeometryKey, figureSourceRevision, readFigureArtifacts, storeFigureArtifact, writeDerivedFile } from './figureArtifactStore'
 import type { TaskRepositoryCompat } from '@features/library/contract/taskRepository'
@@ -24,6 +23,11 @@ import type { TaskRepositoryCompat } from '@features/library/contract/taskReposi
 export class ArtifactService {
   private readonly figureWrites = new Map<string, Promise<CacheDocumentFigureResult>>()
   private readonly blockedFigureWrites = new Set<string>()
+  // At most one verified base for a burst of crop requests. A fresh Utility
+  // descriptor is still required for every read, including every PNG commit.
+  private lastCropBase?: { root: string; digest: string; base: DocumentBase }
+  private readonly cropIndexes = new Map<string, FigureMarkdownIndex>()
+  private cropExpiry?: ReturnType<typeof setTimeout>
   constructor(
     private readonly repository: TaskRepositoryCompat,
     private readonly compute: TaskComputePort,
@@ -32,35 +36,26 @@ export class ArtifactService {
 
   async getDocument(taskId: string): Promise<DocumentPayload> {
     const task = await this.requireTask(taskId)
-    // Long papers produce multi-megabyte artifacts; read them concurrently.
-    const [markdown, translatedBlocks, storedTranslatedMarkdown, layoutJson, mappings, edits] = await Promise.all([
-      this.readOptional(join(task.outputDir, 'full.md')),
-      this.loadTranslatedBlocks(task),
-      this.readOptional(join(task.outputDir, 'full.zh-CN.md')),
-      this.readOptional(join(task.outputDir, 'layout.json'), '{}'),
-      this.loadMappings(task),
+    const [base, edits, storedTranslatedMarkdown] = await Promise.all([
+      this.openBase(task),
       // An unreadable edit file must not block reading; saving then reports it.
-      readMarkdownEditsFile(task.outputDir, task.id).catch(() => null)
+      readMarkdownEditsFile(task.outputDir, task.id).catch(() => null),
+      this.readOptional(join(task.outputDir, 'full.zh-CN.md'))
     ])
-    // A succeeded translation job can outlive a missing/stale convenience
-    // projection. The manifest is task-bound and contains the durable ordered
-    // blocks, so prefer it when available instead of silently rendering blank
-    // (or content left by another projection) in the reader.
-    const translatedMarkdown = translatedBlocks && translatedBlocks.length > 0
-      ? joinTranslatedMarkdownBlocks(translatedBlocks)
-      : storedTranslatedMarkdown
-    const base = await this.base(task, markdown, mappings, layoutJson)
+    const translatedBlocks = await this.loadTranslatedBlocks(task, base)
+    // Durable blocks have priority over a stale or absent convenience projection.
+    const translatedMarkdown = translatedBlocks?.length ? joinTranslatedMarkdownBlocks(translatedBlocks) : storedTranslatedMarkdown
     const modelDescriptor = this.compute.ensureDocumentModel ? { documentId: task.id, sourceVersion: base.sourceVersion, path: 'model/base.v1.json' as const, digest: sha256(JSON.stringify(base)) } : undefined
-    const snapshot = getSnapshot(base, translatedMarkdown, translatedBlocks, edits, sha256)
+    const markdownEdits = edits ? resolveDocumentEdits(base.markdown, base.mappings, translatedBlocks, edits, base.content, sha256, base.sourceVersion) : null
     return {
       base, modelDescriptor,
       task,
       markdown: base.markdown,
       translatedMarkdown,
-      translatedBlocks: resolveTranslations(base, translatedBlocks, sha256),
+      translatedBlocks,
       layoutJson: base.layoutJson,
       mappings: base.mappings,
-      markdownEdits: snapshot.edits,
+      markdownEdits,
       pdfUrl: `copilotix-asset://${task.id}/original.pdf`,
       assetBaseUrl: `copilotix-asset://${task.id}/`
     }
@@ -71,26 +66,51 @@ export class ArtifactService {
     return this.pathPolicy.resolveChild(task.outputDir, decodeURIComponent(assetPath.replace(/^\/+/, '')))
   }
 
+  private async openBase(task: CopilotixTask): Promise<DocumentBase> {
+    // Keep the legacy block-list upgrade before asking Utility for the descriptor.
+    const mappings = await this.loadMappings(task)
+    if (this.compute.ensureDocumentModel) return this.base(task, '', mappings)
+    return this.base(task, await this.readOptional(join(task.outputDir, 'full.md')), mappings)
+  }
+
+  private async cropBase(task: CopilotixTask): Promise<DocumentBase> {
+    if (!this.compute.ensureDocumentModel) return this.openBase(task)
+    const descriptor = await this.compute.ensureDocumentModel(task.id)
+    if (descriptor.documentId !== task.id) throw new Error('整图来源不匹配')
+    const previous = this.lastCropBase
+    const base = previous?.root === task.outputDir && previous.digest === descriptor.digest &&
+        previous.base.documentId === task.id && previous.base.sourceVersion === descriptor.sourceVersion
+      ? previous.base : await readDocumentModel(task.outputDir, descriptor, this.pathPolicy)
+    if (this.cropExpiry) clearTimeout(this.cropExpiry)
+    if (base !== previous?.base) this.cropIndexes.clear()
+    this.lastCropBase = { root: task.outputDir, digest: descriptor.digest, base }
+    this.cropExpiry = setTimeout(() => { this.lastCropBase = undefined; this.cropIndexes.clear() }, 5_000)
+    this.cropExpiry.unref()
+    return base
+  }
+
   /** Main resolves paths and recomputes complete geometry; Renderer supplies only bounded PNG data. */
   async cacheFigure(request: CacheDocumentFigureRequest): Promise<CacheDocumentFigureResult> {
     if (this.blockedFigureWrites.has(request.documentId)) throw new Error('文献正在删除')
     const pending = (this.figureWrites.get(request.documentId) ?? Promise.resolve()).catch(() => undefined).then(async () => {
-      const document = await this.getDocument(request.documentId)
-      const task = document.task
-      const geometries = document.base!.figures
+      const task = await this.requireTask(request.documentId)
+      const base = await this.cropBase(task)
+      const geometries = base.figures
       const geometry = geometries.find(g => g.id === request.figureId && g.status === 'complete')
       if (!geometry || figureGeometryKey(geometry) !== request.geometryKey) throw new Error('整图来源已变化或归属不确定')
-      const revision = await figureSourceRevision(task.outputDir, task.sourceHash, document.layoutJson)
+      const revision = await figureSourceRevision(task.outputDir, task.sourceHash, base.layoutJson)
       const previous = await readFigureArtifacts(task.outputDir, revision, geometries)
       let artifact = previous.find(f => f.figureId === geometry.id)
-      if (request.pngBase64) {
+      if (request.pngBytes) {
         if (request.sourceRevision !== revision) throw new Error('文献已更新，请重新生成整图')
-        artifact = await storeFigureArtifact(task.outputDir, revision, geometry, request.pngBase64, previous)
+        artifact = await storeFigureArtifact(task.outputDir, revision, geometry, request.pngBytes, previous)
       }
       if (artifact) {
         const saved = artifact
         const figures = [...previous.filter(f => f.figureId !== saved.figureId), saved]
-        await this.publishFigureMarkdown(task, document.markdown, document.translatedMarkdown, figures)
+        const blocks = await this.loadTranslatedBlocks(task, base)
+        const translated = blocks?.length ? joinTranslatedMarkdownBlocks(blocks) : await this.readOptional(join(task.outputDir, 'full.zh-CN.md'))
+        await this.publishFigureMarkdown(task, base.markdown, translated, figures)
       }
       return { imagePath: artifact?.imagePath ?? null, sourceRevision: revision }
     })
@@ -103,6 +123,11 @@ export class ArtifactService {
   async freezeFigureWrites(documentId: string): Promise<void> {
     this.blockedFigureWrites.add(documentId)
     await this.figureWrites.get(documentId)?.catch(() => undefined)
+    if (this.lastCropBase?.base.documentId === documentId) {
+      clearTimeout(this.cropExpiry)
+      this.lastCropBase = undefined
+      this.cropIndexes.clear()
+    }
   }
   resumeFigureWrites(documentId: string): void { this.blockedFigureWrites.delete(documentId) }
 
@@ -117,7 +142,12 @@ export class ArtifactService {
   private async publishFigureMarkdown(task: CopilotixTask, original: string, translated: string, figures: readonly FigureArtifact[]): Promise<void> {
     for (const [name, source] of [['full.figures.md', original], ['full.zh-CN.figures.md', translated]] as const) {
       if (!source) continue
-      const projected = projectFigureMarkdown(source, figures)
+      let index = this.cropIndexes.get(name)
+      if (this.lastCropBase?.root === task.outputDir && index?.markdown !== source && source.length <= 2 * 1024 * 1024) {
+        index = indexFigureMarkdown(source)
+        this.cropIndexes.set(name, index)
+      }
+      const projected = projectFigureMarkdown(source, figures, index)
       const path = join(task.outputDir, name)
       if (await this.readOptional(path) !== projected) await writeDerivedFile(path, projected)
     }
@@ -155,6 +185,7 @@ export class ArtifactService {
     }))
     const partial = `${destination}.partial-${randomUUID()}`
     try {
+      const { default: archiver } = await import('archiver')
       await new Promise<void>((resolvePromise, reject) => {
         const output = createWriteStream(partial, { flags: 'wx' })
         const archive = archiver('zip', { zlib: { level: 9 } })
@@ -264,10 +295,10 @@ export class ArtifactService {
     }
   }
 
-  async loadTranslatedBlocks(task: CopilotixTask): Promise<TranslatedMarkdownBlock[] | null> {
+  async loadTranslatedBlocks(task: CopilotixTask, existingBase?: DocumentBase): Promise<TranslatedMarkdownBlock[] | null> {
     try {
       const manifest: unknown = JSON.parse(await readFile(join(task.outputDir, 'translation.manifest.json'), 'utf8'))
-      const base = await this.base(task, await this.readOptional(join(task.outputDir, 'full.md')), await this.loadMappings(task))
+      const base = existingBase ?? await this.openBase(task)
       return resolveTranslations(base, readLegacyTranslations(manifest, base, sha256), sha256)
     } catch { return null }
   }
@@ -350,5 +381,6 @@ function joinTranslatedMarkdownBlocks(blocks: readonly TranslatedMarkdownBlock[]
 /** Keep durable plan request/response internals out of user-exported archives. */
 export function shouldIncludeResultZipEntry(name: string): boolean {
   const normalized = name.replace(/\\/g, '/').replace(/^\/+/, '')
-  return normalized !== '.translation' && !normalized.startsWith('.translation/')
+  return !/^(?:\.translation(?:\/|$)|\.parsed\.partial-|\.copilotix-result\.zip(?:\.partial-|$))/iu.test(normalized) &&
+    !/\.partial-[a-f0-9-]{36}(?:\/|$)/iu.test(normalized)
 }

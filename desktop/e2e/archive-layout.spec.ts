@@ -56,8 +56,9 @@ test('archive keeps titles separate, category controls fixed, and translated abs
     const geometry: unknown[] = []
     for (const size of [{ width: 1280, height: 720 }, { width: 1100, height: 700 }, { width: 1600, height: 900 }]) {
       const browserWindow = await app.browserWindow(page)
-      await browserWindow.evaluate((win, value) => win.setContentSize(value.width, value.height), size)
-      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width)
+      if (process.platform === 'darwin') await page.setViewportSize(size)
+      else await browserWindow.evaluate((win, value) => win.setContentSize(value.width, value.height), size)
+      await expect.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(size)
       await expect(archive.locator('.paper-archive-translated-title')).toHaveText(translatedTitle)
       const metrics = await measureTitles(page)
       geometry.push({ size, metrics })

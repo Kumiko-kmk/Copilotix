@@ -46,6 +46,28 @@ afterEach(() => {
 })
 
 describe('complete archive covers', () => {
+  it('reuses a prewarmed PDF when its translation is published and retires it on source changes', async () => {
+    const value = service()
+    const pending = paper('warm')
+    pending.workflow.status = 'translating'
+    pending.contentVersions = { body: 'v1', translation: '' }
+    const set = new Set([pending.id])
+    value.sync([pending], set)
+    await vi.runAllTimersAsync()
+    expect(mocked.render).toHaveBeenCalledOnce()
+    const ready = { ...paper('warm', 'later'), contentVersions: { body: 'v1', translation: 'saved' } }
+    value.sync([ready], set)
+    await vi.runAllTimersAsync()
+    const cached = value.peek(ready)
+    expect(cached?.kind).toBe('spread')
+    cached?.release()
+    expect(mocked.render).toHaveBeenCalledOnce()
+    value.sync([{ ...ready, contentVersions: { ...ready.contentVersions, body: 'v2' } }], set)
+    expect(value.peek(ready)).toBeFalsy()
+    await vi.runAllTimersAsync()
+    expect(mocked.render).toHaveBeenCalledTimes(2)
+  })
+
   it('prepares every ready paper and promotes a non-neighbour before background work', async () => {
     const value = service()
     const papers = ['first', 'middle', 'last'].map(id => paper(id))

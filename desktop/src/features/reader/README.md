@@ -25,12 +25,16 @@
 
 ## 圖像資源與記憶體
 
-- PDF 保持共用 worker、可見頁前後預渲染和原有並發；圖區仍保留 64 MiB 熱快取，原文／中文共享相同尺寸裁圖。淘汰圖區在最後一個使用者完成複製後釋放畫布像素，已卸載 PDF 頁在渲染取消完成後釋放，失敗／取消解碼一律關閉 ImageBitmap，不改解析度與預熱策略。
-- `figures.json` 的會話元資料最多保留最近使用的 128 篇；淘汰不刪磁碟產物，重新註冊時從原檔讀回。沒有 schema、IPC 或持久化變更；圖片生命週期、可見頁／預熱等既有回歸已執行。記憶體需區分 renderer、GPU、主進程與 Utility 的工作集，不能將單進程數值當作整個應用。
+- PDF 文件、導入預覽共用 worker，最後一個載入任務關閉後空閒 1.2 秒才終止。延遲的舊失敗不得釋放新租約。可見頁預熱、裁圖尺寸和畫質不變。圖區同時渲染最多兩個，熱快取以 20 MiB 限制，正在顯示的畫布由視圖持有。首次裁圖由單個可取消的 Worker 按原像素輸出無損 PNG，平台不支援或編碼異常則回退 canvas.toBlob。每輪處理結束終止 Worker。已存 PNG 優先轉移 ImageBitmap，無支援時回退 2D。中止和卸載要關閉解碼資源。
+- 同篇原文與譯文切換時，已脫離舊頁的畫布可由新頁接手。只接受 URL、頁碼、頁面大小、裁圖座標和顯示倍率完全相符者。移交窗口最多 800 ms／192 MiB，無新配置的像素。新頁卸載、後續切換或逾時立即釋放未領取的畫布。
+- `documents:cache-figure` 查詢仍可省略圖片。寫入由同版本 Renderer／Preload／Main 使用 `pngBytes: Uint8Array`，上限 32 MiB，要求獨立且無多餘尾端的緩衝區。Main 核對來源 revision、完整幾何和 PNG，沿用 `figures.json` 與原始 PNG，不遷移。寫入期間最多短暫保留最後一份通過摘要比對的模型及 Markdown 索引，5 秒無操作即釋放。
+- `figures.json` 的會話元資料最多 128 篇。淘汰不刪磁碟產物。圖組缺少可信 PDF 裁圖或使用者選擇解析圖時，讀取已驗證的子圖行列。多重歸屬和不可靠座標保留原圖，禁止重複隱藏或串組。測量需分辨 renderer、GPU、Main 與 Utility。加總 RSS 會重算共用頁面。
 
 renderer 與測試統一解析直接依賴的 KaTeX：rehype-katex 及所匯入的字體／CSS 不能各用不同 DOM 版本。renderer.resolve.dedupe 與 Vitest 去重一致，測試另內聯 rehype-katex，避免外部化繞過解析；實測單個短公式、分式、根式、矩陣，短公式不拆行。原公式字串與保存資料不變。
 
 ## 例外（超過 600 行）
+
+`tests/features/reader/MarkdownPane.test.tsx` 使用同一組視圖、載入與互動夾具測試編輯、圖組和排版的交互，新增版型資料放在獨立的 `figureTemplates.test.ts`。
 
 `renderer/components/MarkdownPane.tsx`（超過600行）：一個視圖元件，漸進掛載、圖片就緒、捲動同步、選區與編輯共用約二十個 ref 與同一組 layout effect；塊視圖、圖片狀態、重排單元、狀態面板與 DOM 工具已拆至 `MarkdownBlockView.tsx`、`useMarkdownFigures.ts`、`MarkdownPaneParts.tsx`、`markdownPaneDom.ts`。再拆需改變 effect 次序，留待功能分支並配合真實文庫驗收。
 

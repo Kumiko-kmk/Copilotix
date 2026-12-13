@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { clearTestModelKeys, createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
 import { MAX_PDF_PAGES } from '../src/features/library/contract/pdfLimits'
 
 const MINIMAP_TRANSLATED_MARKDOWN = [
@@ -38,14 +38,19 @@ test('keeps hover chrome inside the minimum supported window size', async () => 
     expect(mainBounds!.y).toBeCloseTo(28, 0)
     expect(mainBounds!.x + mainBounds!.width).toBeCloseTo(viewport[0] - 1, 0)
     expect(mainBounds!.y + mainBounds!.height).toBeCloseTo(viewport[1] - 1, 0)
-    const closeControl = window.locator('[data-window-control="close"]')
-    await expect(closeControl).toHaveCSS('width', '20px')
-    await expect(closeControl).toHaveCSS('height', '24px')
-    expect(await closeControl.evaluate((element) => getComputedStyle(element, '::before').width)).toBe('12px')
-    const closeBounds = await closeControl.boundingBox()
-    expect(closeBounds).not.toBeNull()
-    expect(closeBounds!.y).toBeGreaterThanOrEqual(1)
-    expect(closeBounds!.y + closeBounds!.height).toBeLessThanOrEqual(28)
+    if (process.platform === 'darwin') {
+      await expect(window.locator('[data-window-control]')).toHaveCount(0)
+      expect(await (await app.browserWindow(window)).evaluate(win => win.isClosable() && win.isMaximizable())).toBe(true)
+    } else {
+      const closeControl = window.locator('[data-window-control="close"]')
+      await expect(closeControl).toHaveCSS('width', '20px')
+      await expect(closeControl).toHaveCSS('height', '24px')
+      expect(await closeControl.evaluate((element) => getComputedStyle(element, '::before').width)).toBe('12px')
+      const closeBounds = await closeControl.boundingBox()
+      expect(closeBounds).not.toBeNull()
+      expect(closeBounds!.y).toBeGreaterThanOrEqual(1)
+      expect(closeBounds!.y + closeBounds!.height).toBeLessThanOrEqual(28)
+    }
 
     await window.locator('[data-edge-dock="top"]').hover()
     await window.waitForTimeout(300)
@@ -329,6 +334,7 @@ test('reorders and enables translation providers with explicit persistent saves'
     await openModelSettings()
     await expect(window.locator('.model-request-order strong')).toHaveText('千问')
     await expect(window.getByRole('checkbox', { name: '启用DeepSeek' })).not.toBeChecked()
+    await clearTestModelKeys(app, window, workspace)
   } finally {
     await app.close()
     await workspace.cleanup()

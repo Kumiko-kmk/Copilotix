@@ -61,6 +61,9 @@ export function parseBriefResponse(raw: string, options: { lengths?: boolean; re
   if (fresh.success) {
     const content = generatedContent(fresh.data)
     const problems = checkBriefLengths(content)
+    if (dedupe(content.findings, item => item.claim).length !== content.findings.length) {
+      problems.push('analysis.conclusions：三条结论须有不同且可识别的标题，禁止重复同一条工作')
+    }
     return problems.length ? { ok: false, problems: problems.slice(0, 12) } : { ok: true, content }
   }
   if (options.requireAnalysis) {
@@ -90,6 +93,16 @@ export function extractNumbers(text: string): string[] {
     .filter((number) => number.length >= 2 || number.includes('.')))]
 }
 
+// Some VLM exports space every digit in a displayed scalar assignment.
+// Require a complete math span, a named left side and just the scalar on
+// the right. Do not concatenate arbitrary table cells, vectors or prose.
+function numericEvidence(text: string): string {
+  return text.replace(/(?<![\\$])(\${1,2})([^$\n]{1,96})\1(?!\$)/gu, (span: string, _fence: string, body: string) => {
+    const digits = /^\s*\.?\s*[a-zA-Z][a-zA-Z _\\{}]*=\s*((?:\d[ \t]+){2,11}\d)\s*$/u.exec(body)?.[1]
+    return digits ? span + ' ' + digits.replace(/\s/gu, '') : span
+  })
+}
+
 function containsNumber(haystack: string, number: string): boolean {
   const normalized = haystack.replace(/(\d),(?=\d{3}\b)/gu, '$1')
   return new RegExp(`(?<![\\d.])${number.replace(/\./gu, '\\.')}(?![\\d])`, 'u').test(normalized)
@@ -106,8 +119,8 @@ function dedupe<T>(items: T[], key: (item: T) => string): T[] {
 }
 
 export function groundBrief(content: PaperBriefContent, context: BriefContext): { content: PaperBriefContent; checks: FindingCheck[] } {
-  const excerpts = new Map(context.excerpts.map((excerpt) => [excerpt.id, excerpt.text]))
-  const allText = context.excerpts.map((excerpt) => excerpt.text).join('\n')
+  const excerpts = new Map(context.excerpts.map((excerpt) => [excerpt.id, numericEvidence(excerpt.text)]))
+  const allText = [...excerpts.values()].join('\n')
   const outline = new Set(context.outline)
   const findings = dedupe(content.findings, (finding) => finding.claim).map((finding) => ({
     ...finding,

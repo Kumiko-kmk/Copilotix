@@ -112,6 +112,7 @@ export class JobScheduler extends EventEmitter {
   private controller: AbortController | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private heartbeatTimer: ReturnType<typeof setTimeout> | undefined
+  private wakeRequested = false
   private pollInFlight: Promise<void> | undefined
 
   constructor(repository: JobRepositoryPort, options: JobSchedulerOptions = {}) {
@@ -161,6 +162,11 @@ export class JobScheduler extends EventEmitter {
   /** Wake a running scheduler after a command enqueues or requeues work. */
   wake(): void {
     if (this.state !== 'running' || !this.hasRunner()) return
+    if (this.pollInFlight) {
+      // The translate claim in this poll might already have returned empty.
+      this.wakeRequested = true
+      return
+    }
     void this.pollOnce().catch(() => undefined)
   }
 
@@ -284,7 +290,13 @@ export class JobScheduler extends EventEmitter {
     try {
       await run
     } finally {
-      if (this.pollInFlight === run) this.pollInFlight = undefined
+      if (this.pollInFlight === run) {
+        this.pollInFlight = undefined
+        if (this.wakeRequested) {
+          this.wakeRequested = false
+          this.wake()
+        }
+      }
     }
   }
 
@@ -421,6 +433,9 @@ export class JobScheduler extends EventEmitter {
     })
     this.emit('job-changed', entry.job)
     this.emit('job-notification', entry.job)
+    // A dependent translation may only be claimed after the parse commits.
+    // Wake once at that boundary, without waiting for the next idle poll.
+    if (entry.job.kind === 'parse' && entry.job.status === 'succeeded' && this.runners.translate) this.wake()
   }
 
   private async failJob(entry: ActiveJob, error: unknown): Promise<void> {

@@ -30,7 +30,9 @@ test('starts source navigation and PDF import controls', async () => {
     await expect(newParse).toBeVisible()
     await newParse.focus()
     await newParse.press('Enter')
-    await expect(window.getByRole('group', { name: '窗口控制' })).toBeVisible()
+    const controls = window.getByRole('group', { name: '窗口控制' })
+    if (process.platform === 'darwin') await expect(controls).toHaveCount(0)
+    else await expect(controls).toBeVisible()
     await window.locator('[data-edge-dock="top"]').hover()
     await expect(window.getByRole('button', { name: '文库' })).toBeVisible()
     await expect(window.getByText('拖入文档')).toBeVisible()
@@ -46,11 +48,23 @@ test('starts source navigation and PDF import controls', async () => {
   }
 })
 
-test('supports the custom traffic-light window controls', async () => {
+test('supports the primary window controls', async () => {
   const workspace = await createE2EWorkspace()
   const app = await launchElectron({ args: [join(__dirname, '../out/main/index.js')], env: workspace.env })
   try {
     const window = await app.firstWindow()
+    if (process.platform === 'darwin') {
+      // AppKit owns the title bar and exposes close through the application menu.
+      await expect(window.locator('[data-window-control]')).toHaveCount(0)
+      const native = await app.browserWindow(window)
+      await expect.poll(() => native.evaluate(win => win.isVisible())).toBe(true)
+      expect(await native.evaluate(win => win.isMaximizable() && win.isMinimizable() && win.isClosable())).toBe(true)
+      await native.evaluate(win => win.close())
+      await expect.poll(() => native.evaluate(win => !win.isDestroyed() && !win.isVisible())).toBe(true)
+      await app.evaluate(({ app: electronApp }) => { electronApp.emit('activate') })
+      await expect.poll(() => native.evaluate(win => win.isVisible())).toBe(true)
+      return
+    }
     await window.locator('[data-window-control="toggle-maximize"]').click()
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMaximized())).toBe(true)
     await expect(window.locator('[data-window-control="toggle-maximize"]')).toHaveAttribute('aria-label', '还原窗口')

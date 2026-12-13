@@ -56,6 +56,36 @@ describe('archive cover threshold', () => {
     await expect(renderArchiveCover(paper, details(figures, true), new AbortController().signal)).rejects.toThrow('封面整图尚未准备完整')
   })
 
+  it.each(['partial', 'moved', 'resized'])('repairs a %s manifest before accepting a cover', async variant => {
+    const first = hint('complete')
+    const second = { ...first, id: 'second', pageIndex: 4 }
+    const figures = [first, second]
+    const manifest = figures.map(figure => ({
+      figureId: figure.id, pageIndex: figure.pageIndex, cropBox: [...figure.cropBox], assetPath: 'figures/a.png'
+    }))
+    if (variant === 'partial') manifest.pop()
+    if (variant === 'moved') manifest[1]!.pageIndex++
+    if (variant === 'resized') manifest[1]!.cropBox[2] = 500
+    mocked.coverSource.mockResolvedValue({ fingerprint: 'part', hasManifest: true, figures: manifest })
+    const signal = new AbortController().signal
+    await expect(renderArchiveCover(paper, details(figures, true), signal)).rejects.toThrow('封面整图清单尚未准备完整')
+    expect(mocked.ensure).toHaveBeenCalledWith(paper.id, 'copilotix://paper.pdf', figures, signal, undefined, undefined, true)
+    expect(mocked.coverSource).toHaveBeenCalledTimes(2)
+    expect(mocked.page.width).toBe(0)
+  })
+
+  it.each(['other-page', 'clipped', 'unranked', 'no-members'])('never accepts a %s legacy manifest for ambiguous hints', async variant => {
+    const group = hint('ambiguous')
+    if (variant !== 'no-members') group.members = [{ kind: 'asset', bbox: [30, 20, 120, 150], sourceAsset: 'a.jpg', sourceText: '' }]
+    const pageIndex = variant === 'other-page' ? 3 : group.pageIndex
+    const cropBox = [10, 10, variant === 'clipped' ? 110 : 180, 180]
+    const old = { figureId: 'legacy-id', imagePath: 'figures/legacy.png', pageIndex, cropBox, width: 600, height: 600 }
+    mocked.coverSource.mockResolvedValue({ fingerprint: 'old', hasManifest: true,
+      figures: [{ ...old, ...(variant === 'unranked' ? { displayWeight: 0 } : {}) }] })
+    await expect(renderArchiveCover(paper, details([group], true), new AbortController().signal)).rejects.toThrow('封面整图清单尚未准备完整')
+    expect(mocked.page.width).toBe(0)
+  })
+
   it('still uses a single page when the paper has no figure hints at all', async () => {
     const cover = await renderArchiveCover(paper, details([], true), new AbortController().signal)
     expect(cover.kind).toBe('single')
