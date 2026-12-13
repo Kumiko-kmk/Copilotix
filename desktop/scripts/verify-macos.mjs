@@ -1,8 +1,8 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { access, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, link, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { verifyDesktopFuses } from './electron-fuses.mjs'
@@ -30,6 +30,37 @@ async function verifyApp(app) {
   if (!addon) throw new Error('Missing packaged macOS Keychain addon')
   await run('lipo', [join(native, addon), '-verify_arch', 'arm64'])
   return join(native, addon)
+}
+
+// Only image creation can recover from this specific diskimages-helper failure.
+// Start with a new path each time: hdiutil can leave a partial image after EBUSY.
+export async function createVerifiedDiskImage(stage, dmg, { execute = run, sleep = delay, warn = console.warn } = {}) {
+  const scratch = await mkdtemp(join(dirname(stage), '.image-'))
+  const backoff = [1000, 4000]
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const candidate = join(scratch, String(attempt) + '.dmg')
+      try {
+        await execute('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'ULMO', candidate], {
+          env: { ...process.env, LC_ALL: 'C' }
+        })
+      } catch (error) {
+        const busy = /^hdiutil: create failed - Resource busy$/i.test(String(error?.stderr).trim())
+        if (!busy || error.killed || error.signal || !Number.isInteger(error.code) || error.code <= 0 || attempt >= backoff.length) throw error
+        warn('hdiutil create reported Resource busy. Next attempt in ' + backoff[attempt] + ' ms.')
+        await sleep(backoff[attempt])
+        continue
+      }
+      // Expose only the verified bytes. Both paths are inside the same build
+      // directory and link fails if another file already owns the final name.
+      await execute('hdiutil', ['verify', candidate])
+      await link(candidate, dmg)
+      return
+    }
+  } finally {
+    // Image creation only. Read-only mounts live elsewhere and are never traversed.
+    await rm(scratch, { recursive: true, force: true, maxRetries: 3 })
+  }
 }
 
 async function detachImage(mount) {
@@ -162,8 +193,7 @@ async function exerciseDistribution(output, manifest, temp) {
   await mkdir(stage)
   await run('ditto', ['-x', '-k', archive, stage])
   await symlink('/Applications', join(stage, 'Applications'))
-  await run('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'ULMO', dmg])
-  await run('hdiutil', ['verify', dmg])
+  await createVerifiedDiskImage(stage, dmg)
   const mount = join(temp, 'mounted')
   await mkdir(mount)
   await run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg])
