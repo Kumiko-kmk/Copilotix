@@ -11,24 +11,24 @@ export default defineConfig(({ command, mode }) => {
   return {
     main: {
       define,
-      build: { outDir: `${outRoot}/main`, rollupOptions: { input: { index: resolve('src/app/main/index.ts') } } },
+      build: { minify: 'esbuild', outDir: `${outRoot}/main`, rollupOptions: { input: { index: resolve('src/app/main/index.ts') } } },
       plugins: [
         externalizeDepsPlugin({
           // zod is bundled (tree-shaken) like in preload, so it does not ship in app.asar.
-          exclude: ['p-queue', 'remark-gfm', 'remark-math', 'remark-parse', 'remark-stringify', 'unified', 'uuid', 'zod']
+          exclude: ['archiver', 'extract-zip', 'parse5', 'p-queue', 'remark-gfm', 'remark-math', 'remark-parse', 'remark-stringify', 'unified', 'uuid', 'zod']
         })
       ],
       resolve: { alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } }
     },
     preload: {
-      build: { outDir: `${outRoot}/preload`, rollupOptions: { input: { index: resolve('src/app/preload/index.ts') } } },
+      build: { minify: 'esbuild', outDir: `${outRoot}/preload`, rollupOptions: { input: { index: resolve('src/app/preload/index.ts') } } },
       plugins: [externalizeDepsPlugin({ exclude: ['zod'] })],
       resolve: { alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } }
     },
     renderer: {
       root: resolve('src/app/renderer'),
       define,
-      build: { outDir: resolve(`${outRoot}/renderer`), rollupOptions: { input: { index: resolve('src/app/renderer/index.html') } } },
+      build: { minify: 'esbuild', outDir: resolve(`${outRoot}/renderer`), rollupOptions: { input: { index: resolve('src/app/renderer/index.html') } } },
       // rehype-katex and the imported stylesheet must use the same KaTeX DOM contract.
       resolve: { dedupe: ['katex'], alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } },
       // The paper archive embeds its cassette model with `?inline`.

@@ -1,8 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { access, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -21,6 +20,9 @@ async function verifyApp(app) {
   const resources = join(app, 'Contents/Resources')
   const unpacked = join(resources, 'app.asar.unpacked')
   await access(join(unpacked, 'out/utility/index.js'))
+  await access(join(unpacked, 'node_modules/@napi-rs/keyring/index.js'))
+  const katex = createRequire(join(unpacked, 'out/utility/index.js'))('katex')
+  if (!katex.renderToString('x^2').includes('katex-mathml')) throw new Error('Packaged math renderer is missing')
   await access(join(resources, 'tutorial/Attention Is All You Need.pdf'))
   await access(join(resources, 'licenses/THIRD_PARTY_LICENSES.txt'))
   const native = join(unpacked, 'node_modules/@napi-rs/keyring-darwin-arm64')
@@ -118,21 +120,36 @@ async function verifyWindow(app, temp, output) {
 }
 
 export async function verifyMacDistribution(output, manifest) {
+  // Run the copied application under the physical build directory. A
+  // /var/folders alias can prevent macOS from issuing its sandbox extension.
+  const temp = await mkdtemp(join(output, '.verify-'))
+  try {
+    await exerciseDistribution(output, manifest, temp)
+  } finally {
+    // Never recurse into a live or partially detached disk image.
+    for (const name of ['disk', 'profile', 'Copilotix.app']) {
+      await rm(join(temp, name), { recursive: true, force: true, maxRetries: 3 })
+    }
+    await rmdir(join(temp, 'mounted')).catch(() => undefined)
+    await rmdir(temp).catch(() => undefined)
+  }
+}
+
+async function exerciseDistribution(output, manifest, temp) {
   const appName = 'Copilotix.app'
   const app = join(output, 'mac-arm64', appName)
-  const temp = await mkdtemp(join(tmpdir(), 'copilotix-mac-'))
   const transport = join(output, 'artifacts')
   await mkdir(transport)
   await verifyApp(app)
   const name = 'Copilotix-' + manifest.version + '-macOS-arm64'
   const archive = join(transport, name + '.app.zip')
   const dmg = join(transport, name + '.dmg')
-  await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, archive])
+  await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', '--zlibCompressionLevel', '9', app, archive])
   const stage = join(temp, 'disk')
   await mkdir(stage)
   await run('ditto', ['-x', '-k', archive, stage])
   await symlink('/Applications', join(stage, 'Applications'))
-  await run('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'UDZO', dmg])
+  await run('hdiutil', ['create', '-srcfolder', stage, '-volname', 'Copilotix', '-format', 'ULMO', dmg])
   await run('hdiutil', ['verify', dmg])
   const mount = join(temp, 'mounted')
   await mkdir(mount)
