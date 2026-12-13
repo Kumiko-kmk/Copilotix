@@ -433,6 +433,7 @@ async function measureArchivePerformance(window: Page, animated: boolean): Promi
     await window.waitForTimeout(125)
     if (index >= 12 && index % 4 === 0) keys.push(await read())
   }
+  console.info('Archive keyboard samples', JSON.stringify(keys))
   // Without a GPU the case runs with reduced motion: the scene settles at once and a per-second fps
   // sample can rightly read 0, so require that navigation rendered at all. GPUs keep the 30 fps target.
   if (!animated) expect(await sceneRenders(window) - keyRendersBefore).toBeGreaterThan(0)

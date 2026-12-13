@@ -111,36 +111,33 @@ test('keeps the new parse page layout across supported sizes and themes', async 
     expect(compactButtonBounds!.y + compactButtonBounds!.height).toBeLessThanOrEqual(compactViewport[1])
     await capture(window, 'new-parse-1100x700-static.png')
 
-    const spaciousSize = await app.evaluate(({ BrowserWindow, nativeTheme, screen }) => {
-      nativeTheme.themeSource = 'dark'
-      const win = BrowserWindow.getAllWindows()[0]!
-      const area = screen.getDisplayMatching(win.getBounds()).workAreaSize
-      // macOS limits normal windows to the display area available below the menu bar.
-      const size = process.platform === 'darwin'
-        ? { width: Math.min(1440, area.width), height: Math.min(900, area.height) }
-        : { width: 1440, height: 900 }
-      win.setSize(size.width, size.height)
-      return size
-    })
+    // The compact case above exercises the actual native minimum. A hosted
+    // Mac may have only 1024 px of work area, below that 1100 px minimum.
+    // Exercise both larger layouts at their intended size even on that host.
+    const fitLayout = async (width: number, height: number) => {
+      if (process.platform === 'darwin') {
+        await window.setViewportSize({ width, height })
+        await expect.poll(() => window.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+      } else {
+        await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height), { width, height })
+        await expect.poll(() => window.evaluate(({ width, height }) =>
+          innerWidth >= width && innerWidth <= width + 2 && innerHeight >= height && innerHeight <= height + 2, { width, height })).toBe(true)
+      }
+    }
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
     await window.emulateMedia({ colorScheme: 'dark' })
     await expect.poll(() => window.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
-    await window.waitForTimeout(300)
+    await fitLayout(1440, 900)
     const spaciousViewport = await window.evaluate(() => [innerWidth, innerHeight] as const)
-    expect(spaciousViewport[0]).toBeGreaterThanOrEqual(spaciousSize.width)
-    expect(spaciousViewport[0]).toBeLessThanOrEqual(spaciousSize.width + 2)
-    expect(spaciousViewport[1]).toBeGreaterThanOrEqual(spaciousSize.height)
-    expect(spaciousViewport[1]).toBeLessThanOrEqual(spaciousSize.height + 2)
     // The only canvas is the cipher backdrop; the hero itself stays DOM.
     await expect(window.locator('.new-parse-page canvas')).toHaveCount(1)
     await expect(window.locator('.new-parse-page canvas.home-cipher')).toHaveCount(1)
     await capture(window, `new-parse-${spaciousViewport.join('x')}-static.png`)
 
-    await app.evaluate(({ BrowserWindow, nativeTheme }) => {
-      nativeTheme.themeSource = 'light'
-      BrowserWindow.getAllWindows()[0]?.setSize(1584, 992)
-    })
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
     await window.emulateMedia({ colorScheme: 'light' })
-    await window.waitForTimeout(300)
+    await expect.poll(() => window.evaluate(() => matchMedia('(prefers-color-scheme: light)').matches)).toBe(true)
+    await fitLayout(1584, 992)
     await expect(window.locator('.titlebar-brand')).toHaveCount(0)
     const uploadBounds = await uploadEntry.boundingBox()
     expect(uploadBounds?.width).toBeCloseTo(780, 0)

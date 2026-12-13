@@ -48,6 +48,7 @@ Main 在窗口建立及 IPC 註冊後讀取初始文庫摘要；`DocumentFeed.lo
 ## 例外（超過 600 行）
 
 - `utility/v2TaskRepositoryCompat.ts`（超過600行）：一個持有預備語句與事務的 SQLite 倉庫類；行型別、限制與投影已拆至 `compatRecords.ts`。按表拆類需重新劃分事務邊界，留待功能分支。
+- `renderer/archive/archiveInstanceUploads.ts` 以實際姿態和外殼包圍盒二次剔除畫面外的卡片。可見卡片在共享矩陣的前段，畫面外仍會投影的卡片接在其後，僅供投影用的內板繪製。拾取仍按原有候選集進行。`archiveFramePacer.ts` 依 rAF 時戳安排畫面，休眠喚醒立即繪製，掉幀不追補。
 - `renderer/archive/PaperArchiveScene.ts`（超過600行）：Three.js 場景類，渲染迴圈、材質池、相機與詳情動畫共用同一份可變狀態；常量、調色盤與型別已拆至 `archiveSceneConfig.ts`。
 
 ## 增量事件
