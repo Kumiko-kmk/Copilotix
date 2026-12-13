@@ -33,7 +33,7 @@ PR 及合併到 `master` 後均執行 Windows 完整版與 macOS 整合檢查，
 - tag／full_validation：完整回歸與覆蓋率（第1片）、全部 E2E、checks 完整構建封裝、fuses／簽章／smoke、隔離安裝生命週期、下載解壓刪除、遠端資產數量與 hash。archive_diagnostic 僅專項診斷，不替代完整發布驗收。
 - 報告留7天：Copilotix-Windows-verification-reports 為封裝／安裝證據；Copilotix-Windows-e2e-reports-<n> 為 trace／截圖／HTML，第1片另含全量 JUnit／coverage；單測結果在 desktop/unit-test-results。
 
-變更工作流須驗證 YAML、actionlint、矩陣與受保護分支所需的 `build` 狀態，並以同一提交的實際 CI 結果驗收。第三方 Action 固定到提交，checkout 不保留憑據。失敗先看斷言、trace 與階段，禁止以重試或更改產品門檻掩蓋回歸。軟體 WebGL 結果不能代替實機 GPU 驗證。
+變更工作流須驗證 YAML、actionlint、矩陣與受保護分支所需的 `build` 狀態，並以同一提交的實際 CI 結果驗收。第三方 Action 固定到穩定版本的完整提交並標註版號，升級時核對其 action.yml 使用 Node 24，checkout 不保留憑據。Windows 發布任務不自動掛載套件管理器快取。失敗先看斷言、trace 與階段，禁止以重試或更改產品門檻掩蓋回歸。軟體 WebGL 結果不能代替實機 GPU 驗證。
 
 ### 版本、签章与公开发布
 
