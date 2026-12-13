@@ -85,21 +85,27 @@ export async function createE2EWorkspace(): Promise<E2EWorkspace> {
   }
 }
 
-// Delete test credentials in the same signed process that created them.
-// Cross-process deletes can block on a macOS Keychain access prompt. Keep
-// the per-service cleanup in workspace.cleanup as the failure path.
-export async function clearTestModelKeys(app: Awaited<ReturnType<typeof launchElectron>>, page: Page, workspace: E2EWorkspace) {
-  const isolated = await app.evaluate(({ app: main }, userData) => !main.isPackaged &&
-    process.env.NODE_ENV === 'test' && process.env.COPILOTIX_E2E_USER_DATA === userData && main.getPath('userData') === userData,
-  workspace.userData)
-  if (!isolated) throw new Error('Refusing to clear credentials outside the test workspace')
-  const cleared = await page.evaluate(async () => {
-    const { credentials: _credentials, ...settings } = await window.copilotix.getSettings()
-    const { settings: saved, fieldErrors } = await window.copilotix.saveSettings({ ...settings,
-      credentialMutations: { qwen: { action: 'clear' }, deepseek: { action: 'clear' } } })
-    return { fieldErrors, qwen: saved.credentials.qwen.state, deepseek: saved.credentials.deepseek.state }
-  })
-  expect(cleared).toEqual({ fieldErrors: {}, qwen: 'missing', deepseek: 'missing' })
+// Run in finally, even after failed assertions. A different executable can
+// block indefinitely on a macOS Keychain access prompt for the test secrets.
+// Ask the app to forget both the keys and their validation records first.
+export async function closeCredentialTest(app: Awaited<ReturnType<typeof launchElectron>> | undefined, workspace: E2EWorkspace) {
+  try {
+    if (!app) return
+    const isolated = await app.evaluate(({ app: main }, userData) => !main.isPackaged &&
+      process.env.NODE_ENV === 'test' && process.env.COPILOTIX_E2E_USER_DATA === userData && main.getPath('userData') === userData,
+    workspace.userData)
+    if (!isolated) throw new Error('Refusing to clear credentials outside the test workspace')
+    const page = await app.firstWindow({ timeout: 5000 })
+    const cleared = await page.evaluate(async () => {
+      const { credentials: _credentials, ...settings } = await window.copilotix.getSettings()
+      const { settings: saved, fieldErrors } = await window.copilotix.saveSettings({ ...settings,
+        credentialMutations: { parser: { action: 'clear' }, qwen: { action: 'clear' }, deepseek: { action: 'clear' } } })
+      return { fieldErrors, parser: saved.credentials.parser.state, qwen: saved.credentials.qwen.state, deepseek: saved.credentials.deepseek.state }
+    })
+    expect(cleared).toEqual({ fieldErrors: {}, parser: 'missing', qwen: 'missing', deepseek: 'missing' })
+  } finally {
+    try { await app?.close() } finally { await workspace.cleanup() }
+  }
 }
 
 export async function seedReaderTask(

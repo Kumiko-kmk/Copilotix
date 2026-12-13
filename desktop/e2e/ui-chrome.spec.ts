@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { clearTestModelKeys, createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { closeCredentialTest, createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
 import { MAX_PDF_PAGES } from '../src/features/library/contract/pdfLimits'
 
 const MINIMAP_TRANSLATED_MARKDOWN = [
@@ -334,11 +334,7 @@ test('reorders and enables translation providers with explicit persistent saves'
     await openModelSettings()
     await expect(window.locator('.model-request-order strong')).toHaveText('千问')
     await expect(window.getByRole('checkbox', { name: '启用DeepSeek' })).not.toBeChecked()
-    await clearTestModelKeys(app, window, workspace)
-  } finally {
-    await app.close()
-    await workspace.cleanup()
-  }
+  } finally { await closeCredentialTest(app, workspace) }
 })
 
 test('shows live file storage usage and location controls', async () => {
