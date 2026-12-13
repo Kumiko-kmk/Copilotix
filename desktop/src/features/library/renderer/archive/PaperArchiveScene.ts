@@ -1019,7 +1019,9 @@ export class PaperArchiveScene {
   /** Diagnostics for testers (Ctrl+Shift+F on the archive page). */
   getStats(): { fps: number; pixelRatio: number; resolutionScale: number; drawn: number; triangles: number; gpu: string } {
     const now = performance.now()
-    const recent = this.presentedTimes.filter((time) => now - time <= 1000)
+    // Count (now - 1 s, now]. Fractional refresh periods can round a
+    // one-second span just below 1000 ms and count both endpoints.
+    const recent = this.presentedTimes.filter((time) => Math.round((now - time) * 1000) < 1_000_000)
     const gl = this.renderer.getContext()
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
     return {

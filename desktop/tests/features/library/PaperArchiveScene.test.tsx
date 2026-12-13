@@ -457,6 +457,16 @@ describe('paper archive scheduling', () => {
     expect(frames.size).toBe(0)
   })
 
+  it('counts a half-open second at microsecond precision without capping real renders', async () => {
+    await createArchive()
+    const state = archive as unknown as { presentedTimes: number[] }
+    const now = performance.now()
+    state.presentedTimes = [now - 1000, now - 999.99999, now - 999.999, now - 16, now]
+    expect(archive.getStats().fps).toBe(3)
+    state.presentedTimes = Array.from({ length: 83 }, (_, i) => now - i * 12)
+    expect(archive.getStats().fps).toBe(83)
+  })
+
   it('wakes idle breathing using wall time while the animation clock is stopped', async () => {
     await createArchive()
     const state = archive as unknown as { clock: number; lastInteraction: number; idleGain: number }
