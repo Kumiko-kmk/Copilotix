@@ -148,6 +148,9 @@ describe('MarkdownPane', () => {
   })
 
   it('mounts a long paper over several frames and becomes ready only once every block exists', async () => {
+    // Drive only the frame clock. Real timeouts and the minimap measurement stay active.
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    const nextFrame = () => act(async () => { vi.advanceTimersToNextFrame() })
     const total = MARKDOWN_INITIAL_BLOCKS + MARKDOWN_BLOCKS_PER_FRAME * 2 + 5
     const blocks = Array.from({ length: total }, (_, index) => block(`block-${index}`, `Paragraph ${index}`))
     const view = renderPane(blocks, null, vi.fn())
@@ -159,7 +162,19 @@ describe('MarkdownPane', () => {
     expect(scroll.classList.contains('markdown-render-progressive')).toBe(true)
     expect(view.queryByText(`段落 ${MARKDOWN_INITIAL_BLOCKS} / ${total}`)).toBeNull()
 
-    await waitFor(() => expect(scroll.getAttribute('data-render-state')).toBe('ready'))
+    for (let mounted = MARKDOWN_INITIAL_BLOCKS; mounted < total; mounted += MARKDOWN_BLOCKS_PER_FRAME) {
+      await nextFrame()
+      expect(view.container.querySelectorAll('.markdown-block')).toHaveLength(Math.min(total, mounted + MARKDOWN_BLOCKS_PER_FRAME))
+      expect(scroll.getAttribute('data-render-state')).toBe('loading')
+    }
+    // Allow two layout frames for assets, then the first overview before revealing the reader.
+    await nextFrame()
+    expect(scroll.getAttribute('data-render-state')).toBe('loading')
+    await nextFrame()
+    expect(scroll.getAttribute('data-render-state')).toBe('preparing')
+    await nextFrame()
+    expect(scroll.getAttribute('data-render-state')).toBe('ready')
+    expect(view.container.querySelector<HTMLCanvasElement>('.markdown-minimap-canvas')!.width).toBeGreaterThan(1)
     expect(view.container.querySelectorAll('.markdown-block')).toHaveLength(total)
     expect(view.container.querySelector('[data-block-ids="block-0"]')).not.toBeNull()
     expect(view.container.querySelector(`[data-block-ids="block-${total - 1}"]`)).not.toBeNull()
