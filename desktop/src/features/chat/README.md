@@ -34,7 +34,7 @@ Main 讀完上下文後再驗啟用與憑據；失效／未驗 Key 不發送，4
 
 ## 本地記錄與恢復
 
-文獻 chat/session.json 保存草稿、選區、模型；<毫秒>-<requestId>.json 為每輪 version1，保存問題、回答、驗證引用、provider/model、時間／狀態，不存 Key 或完整 evidence pack。可選 completedAt／durationMs／usage 兼容舊資料，未知用量不記0；UI 顯示模型、時間、Token，用時僅診斷。
+文獻 chat/session.json 保存草稿、選區、模型；<毫秒>-<requestId>.json 為每輪 version1，畫面識別與刪除均按建立時間和 requestId 配對，保存問題、回答、驗證引用、provider/model、時間／狀態，不存 Key 或完整 evidence pack。可選 completedAt／durationMs／usage 兼容舊資料，未知用量不記0；UI 顯示模型、時間、Token，用時僅診斷。
 
 Utility 依 DB 登記 storage_path、PathPolicy 驗文獻／檔名歸屬、普通文件及無鏈接，每篇序列化原子保存。先存問題才開始，成功落盤才 completed，串流約每秒 checkpoint，取消／失敗保留部分回答。退出等取消落盤；異常 pending 恢復 cancelled、不自動重發付費請求，最後未落盤增量不保證恢復。
 
