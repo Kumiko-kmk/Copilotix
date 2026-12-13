@@ -1,3 +1,4 @@
+import type { Nodes, RootContent } from 'mdast'
 import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { unified } from 'unified'
@@ -159,20 +160,20 @@ export function checkpointFor(state: PlanState): { totalBlocks: number; complete
   }
 }
 
-export function collectPlainSegments(tree: any, unitId: string): Array<{ id: string; source: string; node: { value: string } }> {
+export function collectPlainSegments(tree: Nodes, unitId: string): Array<{ id: string; source: string; node: { value: string } }> {
   const result: Array<{ id: string; source: string; node: { value: string } }> = []
-  const stack: Array<{ node: any; protectedAncestor: boolean }> = [{ node: tree, protectedAncestor: false }]
+  const stack: Array<{ node: Nodes; protectedAncestor: boolean }> = [{ node: tree, protectedAncestor: false }]
   while (stack.length > 0) {
     const current = stack.pop()!
-    const protectedHere = current.protectedAncestor || PROTECTED_NODE_TYPES.has(current.node?.type)
-    if (current.node?.type === 'text' && !protectedHere && typeof current.node.value === 'string' && shouldTranslate(current.node.value)) {
+    const protectedHere = current.protectedAncestor || PROTECTED_NODE_TYPES.has(current.node.type)
+    if (current.node.type === 'text' && !protectedHere && typeof current.node.value === 'string' && shouldTranslate(current.node.value)) {
       const id = `${unitId}-segment-${result.length}`
       result.push({ id, source: current.node.value, node: current.node })
       continue
     }
-    if (Array.isArray(current.node?.children)) {
+    if ('children' in current.node) {
       for (let index = current.node.children.length - 1; index >= 0; index -= 1) {
-        stack.push({ node: current.node.children[index], protectedAncestor: protectedHere })
+        stack.push({ node: current.node.children[index]!, protectedAncestor: protectedHere })
       }
     }
   }
@@ -228,12 +229,12 @@ export function buildReferenceActions(sourceBlocks: Array<{ markdown: string; ma
   return actions
 }
 
-export function parseSingleBlockNode(markdown: string): any | null {
-  const tree = processor.parse(markdown) as any
-  return Array.isArray(tree.children) && tree.children.length === 1 ? tree.children[0] : null
+export function parseSingleBlockNode(markdown: string): RootContent | null {
+  const tree = processor.parse(markdown)
+  return tree.children.length === 1 ? tree.children[0]! : null
 }
 
-export function referenceHeadingLevel(node: any): number | null {
+export function referenceHeadingLevel(node: RootContent | null): number | null {
   if (node?.type !== 'heading' || typeof node.depth !== 'number') return null
   const title = visibleNodeText(node)
     .normalize('NFKC')
@@ -244,10 +245,10 @@ export function referenceHeadingLevel(node: any): number | null {
   return REFERENCE_HEADINGS.has(title) ? node.depth : null
 }
 
-export function visibleNodeText(node: any): string {
+export function visibleNodeText(node: Nodes): string {
   if (!node || typeof node !== 'object') return ''
-  if (typeof node.value === 'string' && ['text', 'inlineCode'].includes(node.type)) return node.value
-  return Array.isArray(node.children) ? node.children.map(visibleNodeText).join('') : ''
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value
+  return 'children' in node ? node.children.map(visibleNodeText).join('') : ''
 }
 
 export function isReferenceMappingType(value: unknown): boolean {
@@ -327,7 +328,7 @@ export function parseJson(value: string): unknown {
   try { return JSON.parse(value) as unknown } catch { throw new Error('翻译计划 JSON 无效') }
 }
 
-export function isRecord(value: unknown): value is Record<string, any> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 

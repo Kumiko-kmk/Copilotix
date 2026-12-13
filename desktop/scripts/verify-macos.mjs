@@ -57,7 +57,9 @@ async function verifyWindow(app, temp, output) {
     launchError = error
     return true
   })
+  const errors = []
   let socket
+  let captured = false
   try {
     const deadline = Date.now() + 60_000
     let target
@@ -81,7 +83,10 @@ async function verifyWindow(app, temp, output) {
     async function send(method, params) {
       const request = ++id
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(method + ' timed out')), 5000)
+        const timer = setTimeout(() => {
+          socket.removeEventListener('message', receive)
+          reject(new Error(method + ' timed out'))
+        }, 5000)
         const receive = event => {
           const message = JSON.parse(event.data)
           if (message.id !== request) return
@@ -102,21 +107,29 @@ async function verifyWindow(app, temp, output) {
       if (result.result.value) {
         const image = await send('Page.captureScreenshot', { format: 'png' })
         await writeFile(join(output, 'packaged-home.png'), Buffer.from(image.data, 'base64'))
-        return
+        captured = true
+        break
       }
       await delay(250)
     }
-    throw new Error('Packaged tutorial or preload bridge did not initialize')
-  } finally {
+    if (!captured) throw new Error('Packaged tutorial or preload bridge did not initialize')
+  } catch (error) {
+    errors.push(error)
+  }
+  try {
     socket?.close()
     if (child.exitCode === null && child.signalCode === null) child.kill()
     if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
       child.kill('SIGKILL')
       if (!(await Promise.race([stopped, delay(5000, false, { ref: false })]))) {
-        throw new Error('Packaged GUI process did not exit after termination')
+        errors.push(new Error('Packaged GUI process did not exit after termination'))
       }
     }
+  } catch (error) {
+    errors.push(error)
   }
+  if (errors.length === 1) throw errors[0]
+  if (errors.length) throw new AggregateError(errors, 'Packaged application check and cleanup failed')
 }
 
 export async function verifyMacDistribution(output, manifest) {

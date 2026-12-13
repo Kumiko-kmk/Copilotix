@@ -1,4 +1,5 @@
-import { parseFragment, serialize } from 'parse5'
+import type { Nodes, Table } from 'mdast'
+import { parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import { unified } from 'unified'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -17,6 +18,9 @@ import {
   type TableTranslationRequest,
   type TableTranslationResponse
 } from '../contract/translationPlanProtocol'
+
+type HtmlNode = DefaultTreeAdapterTypes.Node
+type HtmlElement = DefaultTreeAdapterTypes.Element
 
 export interface TableTranslationSourceBlock {
   sourceIndex: number
@@ -108,15 +112,15 @@ export function buildTableTranslationPlan(
   const tableBlock = blocks.find((block) => containsTableMarkup(block.markdown))
   if (!tableBlock) return null
 
-  const tree = markdownProcessor.parse(tableBlock.markdown) as any
-  const markdownTables = tree.children.filter((node: any) => node.type === 'table')
-  const fragment = parseFragment(tableBlock.markdown) as any
+  const tree = markdownProcessor.parse(tableBlock.markdown)
+  const markdownTables = tree.children.filter((node) => node.type === 'table')
+  const fragment = parseFragment(tableBlock.markdown)
   const bindings: SegmentBinding[] = []
   const tables = findElements(fragment, 'table')
   if (tables.length === 0 && markdownTables.length === 0) return null
 
   const tablePayloads = markdownTables.length
-    ? markdownTables.map((table: any, tableIndex: number) => buildMarkdownTablePayload(table, `table-${tableOrdinal}-${tableIndex}`, bindings))
+    ? markdownTables.map((table, tableIndex) => buildMarkdownTablePayload(table, `table-${tableOrdinal}-${tableIndex}`, bindings))
     : tables.map((table, tableIndex) => buildTablePayload(table, `table-${tableOrdinal}-${tableIndex}`, bindings))
   const captionPlans = blocks
     .filter((block) => block.sourceIndex < tableBlock.sourceIndex)
@@ -168,8 +172,8 @@ export function applyTableTranslation(
   }
 }
 
-function buildMarkdownTablePayload(table: any, tableId: string, bindings: SegmentBinding[]): TablePayload {
-  const rows = table.children.map((row: any, rowIndex: number) => row.children.map((cell: any, column: number): TableCellPayload => {
+function buildMarkdownTablePayload(table: Table, tableId: string, bindings: SegmentBinding[]): TablePayload {
+  const rows = table.children.map((row, rowIndex) => row.children.map((cell, column): TableCellPayload => {
     const id = `${tableId}-cell-r${rowIndex}-c${column}`
     return { id, row: rowIndex, column, tag: rowIndex === 0 ? 'th' : 'td', rowspan: 1, colspan: 1,
       segments: collectMarkdownSegments(cell, id, bindings) }
@@ -177,19 +181,19 @@ function buildMarkdownTablePayload(table: any, tableId: string, bindings: Segmen
   return { id: tableId, rows, captions: [], footnotes: [] }
 }
 
-function buildTablePayload(table: any, tableId: string, bindings: SegmentBinding[]): TablePayload {
+function buildTablePayload(table: HtmlElement, tableId: string, bindings: SegmentBinding[]): TablePayload {
   const rowNodes = findDirectTableRows(table)
   const occupied = new Map<number, Set<number>>()
   const rows: TableCellPayload[][] = []
 
   for (let rowIndex = 0; rowIndex < rowNodes.length; rowIndex += 1) {
-    const rowNode = rowNodes[rowIndex]
+    const rowNode = rowNodes[rowIndex]!
     const cells = findDirectRowCells(rowNode)
     const rowPayload: TableCellPayload[] = []
     let column = 0
     for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
       while (occupied.get(rowIndex)?.has(column)) column += 1
-      const cellNode = cells[cellIndex]
+      const cellNode = cells[cellIndex]!
       const rowspan = positiveAttribute(cellNode, 'rowspan')
       const colspan = positiveAttribute(cellNode, 'colspan')
       const cellId = `${tableId}-cell-r${rowIndex}-c${column}`
@@ -222,7 +226,7 @@ function buildAttachment(
   attachmentId: string,
   bindings: SegmentBinding[]
 ): { payload: TableAttachmentPayload; sourceIndex: number; render: () => string } {
-  const tree = markdownProcessor.parse(block.markdown) as any
+  const tree = markdownProcessor.parse(block.markdown)
   const segments = collectMarkdownSegments(tree, attachmentId, bindings)
   return {
     payload: { id: attachmentId, sourceIndex: block.sourceIndex, segments },
@@ -231,35 +235,35 @@ function buildAttachment(
   }
 }
 
-function collectHtmlSegments(node: any, prefix: string, bindings: SegmentBinding[]): TableTextSegment[] {
+function collectHtmlSegments(node: HtmlElement, prefix: string, bindings: SegmentBinding[]): TableTextSegment[] {
   const segments: TableTextSegment[] = []
-  const walk = (current: any, protectedAncestor: boolean): void => {
+  const walk = (current: HtmlNode, protectedAncestor: boolean): void => {
     if (!current || current.nodeName === 'table') return
     const tag = typeof current.nodeName === 'string' ? current.nodeName.toLowerCase() : ''
     const protectedHere = protectedAncestor || PROTECTED_HTML_TAGS.has(tag)
-    if (current.nodeName === '#text' && !protectedHere && typeof current.value === 'string') {
+    if (current.nodeName === '#text' && !protectedHere && 'value' in current) {
       segments.push(...bindTextNode(current, prefix, segments.length, bindings))
       return
     }
-    if (!Array.isArray(current.childNodes)) return
+    if (!('childNodes' in current)) return
     for (const child of current.childNodes) walk(child, protectedHere)
   }
-  for (const child of node.childNodes ?? []) walk(child, false)
+  for (const child of node.childNodes) walk(child, false)
   return segments
 }
 
-function collectMarkdownSegments(node: any, prefix: string, bindings: SegmentBinding[]): TableTextSegment[] {
+function collectMarkdownSegments(node: Nodes, prefix: string, bindings: SegmentBinding[]): TableTextSegment[] {
   const segments: TableTextSegment[] = []
-  const walk = (current: any, protectedAncestor: boolean): void => {
-    const protectedHere = protectedAncestor || ['code', 'inlineCode', 'math', 'inlineMath', 'html'].includes(current?.type)
-    if (current?.type === 'text' && !protectedHere && typeof current.value === 'string') {
+  const walk = (current: Nodes, protectedAncestor: boolean): void => {
+    const protectedHere = protectedAncestor || ['code', 'inlineCode', 'math', 'inlineMath', 'html'].includes(current.type)
+    if (current.type === 'text' && !protectedHere && typeof current.value === 'string') {
       segments.push(...bindTextNode(current, prefix, segments.length, bindings))
       return
     }
-    if (!Array.isArray(current?.children)) return
+    if (!('children' in current)) return
     for (const child of current.children) walk(child, protectedHere)
   }
-  for (const child of node.children ?? []) walk(child, false)
+  if ('children' in node) for (const child of node.children) walk(child, false)
   return segments
 }
 
@@ -295,44 +299,43 @@ function bindTextNode(
   return segments
 }
 
-function findElements(root: any, name: string): any[] {
-  const elements: any[] = []
-  const walk = (node: any): void => {
-    if (!node) return
-    if (node.nodeName === name) elements.push(node)
-    for (const child of node.childNodes ?? []) walk(child)
+function findElements(root: HtmlNode, name: string): HtmlElement[] {
+  const elements: HtmlElement[] = []
+  const walk = (node: HtmlNode): void => {
+    if ('tagName' in node && node.nodeName === name) elements.push(node)
+    if ('childNodes' in node) for (const child of node.childNodes) walk(child)
   }
   walk(root)
   return elements
 }
 
-function findDirectTableRows(table: any): any[] {
-  const rows: any[] = []
+function findDirectTableRows(table: HtmlElement): HtmlElement[] {
+  const rows: HtmlElement[] = []
   walkWithoutNestedTable(table, (node) => {
     if (node !== table && node.nodeName === 'tr') rows.push(node)
   })
   return rows
 }
 
-function findDirectRowCells(row: any): any[] {
-  const cells: any[] = []
+function findDirectRowCells(row: HtmlElement): HtmlElement[] {
+  const cells: HtmlElement[] = []
   walkWithoutNestedTable(row, (node) => {
     if (node !== row && (node.nodeName === 'td' || node.nodeName === 'th')) cells.push(node)
   })
   return cells
 }
 
-function walkWithoutNestedTable(root: any, visit: (node: any) => void): void {
-  const walk = (node: any): void => {
+function walkWithoutNestedTable(root: HtmlElement, visit: (node: HtmlElement) => void): void {
+  const walk = (node: HtmlElement): void => {
     visit(node)
     if (node !== root && node.nodeName === 'table') return
-    for (const child of node.childNodes ?? []) walk(child)
+    for (const child of node.childNodes) if ('tagName' in child) walk(child)
   }
   walk(root)
 }
 
-function positiveAttribute(node: any, name: string): number {
-  const raw = node.attrs?.find((attribute: { name: string }) => attribute.name.toLowerCase() === name)?.value
+function positiveAttribute(node: HtmlElement, name: string): number {
+  const raw = node.attrs.find((attribute) => attribute.name.toLowerCase() === name)?.value
   const value = Number.parseInt(raw ?? '', 10)
   return Number.isInteger(value) && value > 0 ? value : 1
 }
@@ -347,8 +350,8 @@ function isMappingType(
 
 function containsTableMarkup(markdown: string): boolean {
   if (!markdown.includes('|') && !/<table(?:\s|>)/iu.test(markdown)) return false
-  const tree = markdownProcessor.parse(markdown) as any
-  return tree.children.some((node: any) => node.type === 'table' || (node.type === 'html' && /<table(?:\s|>)/iu.test(node.value)))
+  const tree = markdownProcessor.parse(markdown)
+  return tree.children.some((node) => node.type === 'table' || (node.type === 'html' && /<table(?:\s|>)/iu.test(node.value)))
 }
 
 function isTranslatableTableText(value: string): boolean {

@@ -245,7 +245,7 @@ function decodeTextFile(buffer) {
       try {
         text = UTF8_DECODER.decode(content)
       } catch {
-        if (hasBinaryControlBytes(content)) return null
+        if (hasBinaryControlCodes(content)) return null
         text = WINDOWS_1252_DECODER.decode(content)
       }
     }
@@ -253,14 +253,16 @@ function decodeTextFile(buffer) {
     return null
   }
 
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) return null
+  if (hasBinaryControlCodes(text)) return null
   const withoutBom = text.replace(/^\uFEFF/u, '')
   return withoutBom.trim().length > 0 ? withoutBom : null
 }
 
-function hasBinaryControlBytes(buffer) {
-  for (const byte of buffer) {
-    if (byte === 0 || byte < 0x09 || (byte > 0x0d && byte < 0x20) || byte === 0x7f) {
+// Accept only TAB, LF and CR among ASCII control characters in licence text.
+function hasBinaryControlCodes(input) {
+  for (const item of input) {
+    const code = typeof item === 'string' ? item.codePointAt(0) : item
+    if ((code < 0x20 && code !== 9 && code !== 10 && code !== 13) || code === 0x7f) {
       return true
     }
   }

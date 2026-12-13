@@ -1,3 +1,4 @@
+import type { RootContent } from 'mdast'
 import { createHash } from 'node:crypto'
 import type { BlockMapping } from '@features/document/contract/blocks'
 import type { RagChunk, RagChunkContentType, RagMappingConfidence } from '../contract/ragChunk'
@@ -78,15 +79,13 @@ export function structureAwareChunk(input: StructureAwareChunkInput): readonly R
   const markdown = input.sourceText
   const mappings = input.mappings ?? []
   const aligned = input.alignedBlocks ?? buildReaderBase(markdown, [...mappings]).content
-  const root = parseMarkdownAst(markdown) as AstNode
-  const children = Array.isArray(root.children) ? root.children : []
+  const { children } = parseMarkdownAst(markdown)
   const leaves: Leaf[] = []
   let sectionPath: string[] = []
   let alignedCursor = 0
 
   for (const node of children) {
-    const type = node.type ?? 'other'
-    if (type === 'heading') {
+    if (node.type === 'heading') {
       const title = visibleText(node).trim()
       if (title) {
         const depth = Math.max(1, node.depth ?? 1)
@@ -136,7 +135,7 @@ export function structureAwareChunk(input: StructureAwareChunkInput): readonly R
 }
 
 function makeLeaf(
-  node: AstNode,
+  node: RootContent,
   contentType: RagChunkContentType,
   path: readonly string[],
   aligned: readonly { markdown: string; mappingIds: string[] }[],

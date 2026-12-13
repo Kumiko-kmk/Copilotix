@@ -386,7 +386,7 @@ export class MarkdownTranslationPlanManager {
         units.push(reused)
         continue
       }
-      const tree = processor.parse(sourceBlock.markdown) as any
+      const tree = processor.parse(sourceBlock.markdown)
       const plainBindings = collectPlainSegments(tree, unitId)
       const segments = plainBindings.map(({ id, source }) => ({ id, text: source }))
       const status = segments.length === 0 ? 'completed' : 'pending'
@@ -430,13 +430,14 @@ export class MarkdownTranslationPlanManager {
 
   /** Completed blocks of the paper's last translation run, by source position. */
   private async readPreviousManifest(root: string, taskId: string, jobId: string): Promise<PreviousManifest | null> {
-    let value: any
+    let value: unknown
     try { value = JSON.parse(await this.readOutputFile(root, 'translation.manifest.json')) } catch { return null }
-    if (value?.version !== 2 || value.taskId !== taskId || value.jobId === jobId || value.translationPipelineVersion !== TRANSLATION_PIPELINE_VERSION ||
+    if (!isRecord(value) || value.version !== 2 || value.taskId !== taskId || value.jobId === jobId || value.translationPipelineVersion !== TRANSLATION_PIPELINE_VERSION ||
       value.mappingAlgorithmVersion !== MARKDOWN_MAPPING_ALGORITHM_VERSION || value.blockMappingVersion !== this.blockMappingVersion || !Array.isArray(value.blocks)) return null
     const blocks: PreviousManifest['blocks'] = new Map()
-    for (const block of value.blocks) {
-      if ((block?.status !== 'completed' && block?.status !== 'failed') || !Number.isInteger(block.sourceIndex) || typeof block.markdown !== 'string' || typeof block.sourceHash !== 'string') continue
+    for (const block of value.blocks as unknown[]) {
+      if (!isRecord(block) || (block.status !== 'completed' && block.status !== 'failed') ||
+        typeof block.sourceIndex !== 'number' || !Number.isInteger(block.sourceIndex) || typeof block.markdown !== 'string' || typeof block.sourceHash !== 'string') continue
       blocks.set(block.sourceIndex, { status: block.status, markdown: block.markdown, sourceHash: block.sourceHash, error: typeof block.error === 'string' ? block.error : null,
         provider: isTranslationProviderId(block.provider) ? block.provider : null, model: typeof block.model === 'string' ? block.model : null })
     }
@@ -639,7 +640,7 @@ export class MarkdownTranslationPlanManager {
 
   private applyPlainResponse(unit: UnitState, response: PlainTranslationResponse): string {
     const source = unit.sourceMarkdowns[0] ?? ''
-    const tree = processor.parse(source) as any
+    const tree = processor.parse(source)
     const bindings = collectPlainSegments(tree, unit.descriptor.unitId)
     const expected = unit.descriptor.kind === 'plain' && unit.request.protocol === 'copilotix-translation-plain-v1' ? unit.request.segments : []
     if (bindings.length !== expected.length || response.translations.length !== expected.length) throw new Error('普通翻译响应数量不匹配')
