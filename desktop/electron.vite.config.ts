@@ -33,7 +33,18 @@ export default defineConfig(({ command, mode }) => {
       resolve: { dedupe: ['katex'], alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } },
       // The paper archive embeds its cassette model with `?inline`.
       assetsInclude: ['**/*.glb'],
-      plugins: [react()]
+      plugins: [react(), {
+        name: 'electron-katex-fonts',
+        enforce: 'pre',
+        apply: 'build',
+        transform(css, id) {
+          if (!id.endsWith('/katex/dist/katex.min.css')) return
+          // Chromium uses the first face. Only remove legacy encodings when
+          // all three paths refer to the very same family, weight and style.
+          const formats = /(url\((fonts\/KaTeX_[\w-]+)\.woff2\) format\("woff2"\)),url\(\2\.woff\) format\("woff"\),url\(\2\.ttf\) format\("truetype"\)/gu
+          return css.replace(formats, '$1')
+        }
+      }]
     }
   }
 })

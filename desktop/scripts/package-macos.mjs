@@ -69,7 +69,10 @@ await build({
     asarUnpack: [...manifest.build.asarUnpack, '**/node_modules/katex/**', '**/node_modules/@napi-rs/keyring*/**', `**/${keyringBinary}`],
     mac: { identity: '-', icon, category: 'public.app-category.education' },
     afterPack: async context => {
-      await applyDesktopFuses(join(context.appOutDir, 'Copilotix.app'))
+      const app = join(context.appOutDir, 'Copilotix.app')
+      // A local electronDist can retain the development launcher next to app.asar.
+      await rm(join(app, 'Contents/Resources/default_app.asar'), { force: true })
+      await applyDesktopFuses(app)
     }
   }
 })
