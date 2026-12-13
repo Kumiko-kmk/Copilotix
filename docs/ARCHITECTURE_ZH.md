@@ -64,6 +64,6 @@ Parser Token 只送固定 API origin，不送預簽名上傳來源。下載 ZIP 
 
 [document](../desktop/src/features/document/README.md) 擁有文檔塊、來源版本、映射、圖組與編輯投影，Utility 按需建立可重建模型，Main／Renderer 透過受控描述與資源協定讀取。舊格式保留在集中相容層，模型變更不全庫遷移。
 
-[platform/models](../desktop/src/platform/models/README.md) 共用連接健康與預算，首次與冷卻後僅一個真實請求試探；輸入錯誤／取消不傷害連接，部分輸出不重放。模型傳輸失敗不再疊加業務／作業重試；解析網路作業沿用原恢復規則。
+[platform/models](../desktop/src/platform/models/README.md) 共用連接健康與預算，首次與冷卻後僅一個真實請求試探；輸入錯誤／取消不傷害連接，部分輸出不重放。單一健康連接的 DeepSeek 非串流翻譯遇 HTTP 522 有限補發，條件見模型契約。模型傳輸失敗不疊加業務／作業重試；解析網路作業沿用原恢復規則。
 
 文庫事件以 sessionId／revision 及 documentId／變化類別／內容版本更新，進度只讀單篇摘要。正文、譯文與編輯各自失效，全庫預熱與完整封面門檻不變。Bing／TranSmart 僅保留歷史來源身份，不再執行新請求。

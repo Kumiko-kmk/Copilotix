@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ModelRuntime, ModelConnectionUnavailable, classifyModelFailure } from '@platform/models/runtime/modelRuntime'
+import { CompletionHttpError, ModelRuntime, ModelConnectionUnavailable, classifyModelFailure } from '@platform/models/runtime/modelRuntime'
 import { defaultConnections } from '@platform/models/contract/models'
 const connection = defaultConnections()[0]!
 const signal = () => new AbortController().signal
@@ -112,5 +112,65 @@ describe('shared model connections', () => {
     expect(result).toEqual({ value: 'ok', usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 }, provider: 'qwen', connectionId: 'qwen:default', model: 'fixture', completion: 'completed' })
     expect(classifyModelFailure({ code: 'ECONNREFUSED' })).toBe('transient')
     expect(classifyModelFailure({ status: 404 })).toBe('request')
+  })
+})
+
+describe('DeepSeek background budget', () => {
+  const deep = defaultConnections()[1]!
+  const request = { purpose: 'translation' as const, lane: 'background' as const, model: 'deepseek-flash', candidates: [deep], signal: signal() }
+  const gateway = () => new CompletionHttpError('gateway timeout', 522)
+  const warm = async (runtime: ModelRuntime) => runtime.run(deep, 'background', signal(), async () => undefined)
+
+  it('ramps only after success, caps the group and reduces it after a transient error', async () => {
+    let now = 0
+    const runtime = new ModelRuntime(() => now)
+    for (let i = 0; i < 35; i++) await warm(runtime)
+    const active = deferred()
+    const send = vi.fn(() => active.promise)
+    const group = Promise.allSettled(Array.from({ length: 50 }, () => runtime.run(deep, 'background', signal(), send)))
+    expect(send).toHaveBeenCalledTimes(32)
+    await expect(runtime.run(deep, 'interactive', signal(), async () => 'ok')).resolves.toBe('ok')
+    active.reject({ status: 429, retryAfterMs: 60_000 })
+    await group
+    expect(send).toHaveBeenCalledTimes(32)
+    now = 60_000
+    await runtime.run(deep, 'interactive', signal(), async () => undefined)
+    const during = deferred()
+    const next = vi.fn(() => during.promise)
+    const pending = Promise.all(Array.from({ length: 24 }, () => runtime.run(deep, 'background', signal(), next)))
+    expect(next).toHaveBeenCalledTimes(15)
+    during.resolve()
+    await pending
+  })
+
+  it.each(['first', 'partial', 'stream', 'advice', 'timeout', 'stalled', 'credentials'] as const)(
+    'does not replay a %s response', async reason => {
+      const runtime = new ModelRuntime(() => 0)
+      if (reason !== 'first') await warm(runtime)
+      const failure = reason === 'partial' ? Object.assign(gateway(), { partialOutput: true }) :
+        reason === 'advice' ? new CompletionHttpError('gateway timeout', 522, 0) :
+        reason === 'timeout' ? new TypeError('network') :
+        reason === 'stalled' ? new CompletionHttpError('stalled', 504) :
+        reason === 'credentials' ? new CompletionHttpError('invalid', 401) : gateway()
+      const send = vi.fn(async () => { throw failure })
+      await expect(runtime.execute({ ...request, purpose: reason === 'stream' ? 'brief' : 'translation' }, send)).rejects.toBe(failure)
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+  it.each(['abort', 'replace', 'cooldown'] as const)('checks %s while backing off', async reason => {
+    const runtime = new ModelRuntime(() => 0)
+    await warm(runtime)
+    const abort = new AbortController()
+    const send = vi.fn(async () => { throw gateway() })
+    const failed = expect(runtime.execute({ ...request, signal: abort.signal }, send)).rejects.toBeTruthy()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    if (reason === 'abort') abort.abort()
+    if (reason === 'replace') runtime.reset(deep.connectionId)
+    if (reason === 'cooldown') await expect(runtime.run(deep, 'background', signal(), async () => {
+      throw { status: 429, retryAfterMs: 90_000 }
+    })).rejects.toMatchObject({ status: 429 })
+    await failed
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(runtime.health(deep.connectionId).status).toBe(reason === 'abort' ? 'healthy' : reason === 'replace' ? 'unknown' : 'cooldown')
   })
 })

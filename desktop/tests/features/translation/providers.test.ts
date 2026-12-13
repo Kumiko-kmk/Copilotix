@@ -132,6 +132,32 @@ describe('table provider transports', () => {
     expect(usage).toHaveBeenCalledWith('deepseek', { promptTokens: 12, completionTokens: 5, totalTokens: 17 })
   })
 
+  it('rejects a truncated completion even if its first part contains fluent text', async () => {
+    const keys = keysFromVault({ ...vault, get: async () => 'fixture-key' })
+    const provider = createTranslationProviders(DEFAULT_SETTINGS, keys, async () => Response.json({
+      choices: [{ finish_reason: 'length', message: { content: '未完成的译文' } }]
+    })).get('deepseek')!
+    await expect(provider.translate('full paragraph')).rejects.toThrow('译文未完整返回')
+  })
+
+  it('recovers one isolated 522 after a successful translation without duplicating usage', async () => {
+    const keys = keysFromVault({ ...vault, get: async () => 'fixture-key' })
+    const usage = vi.fn()
+    const response = () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '译文' } }],
+      usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 } })
+    const send = vi.fn().mockImplementationOnce(response)
+      .mockResolvedValueOnce(new Response('', { status: 522 })).mockImplementationOnce(response)
+      .mockResolvedValueOnce(new Response('', { status: 522 }))
+    const provider = createTranslationProviders(DEFAULT_SETTINGS, keys, send, usage).get('deepseek')!
+    await provider.translate('first')
+    await expect(provider.translate('second')).resolves.toBe('译文')
+    expect(usage).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[2]![1].body).toBe(send.mock.calls[1]![1].body)
+    await expect(provider.translate('third')).rejects.toMatchObject({ status: 522 })
+    await expect(provider.translate('after failure')).rejects.toMatchObject({ code: 'MODEL_CONNECTION_UNAVAILABLE' })
+    expect(send).toHaveBeenCalledTimes(4)
+  })
+
   it('uses the Qwen-MT transport for text and translates table segments independently', async () => {
     const requestBodies: OpenAiRequestBody[] = []
     const keyVault: CredentialVault = {
