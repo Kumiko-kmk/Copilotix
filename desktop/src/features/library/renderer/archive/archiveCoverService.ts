@@ -1,3 +1,4 @@
+import { canPreparePdf } from './useImportCovers'
 import type { ArchivePaper } from './archiveShelves'
 import { archivePaperRevision, loadArchiveDocument } from './archiveBrowseData'
 import { readArchiveCoverSource, renderArchiveCover, type RenderedArchiveCover } from './archiveCover'
@@ -37,13 +38,16 @@ interface Job {
 
 const MEMORY_BYTES = 48 * 1024 * 1024
 const aborted = (message: string): DOMException => new DOMException(message, 'AbortError')
-const baseKey = (paper: ArchivePaper): string => JSON.stringify(['archive-cover-v1:1600', paper.id, paper.sourceHash ?? '', archivePaperRevision(paper)])
+// Translation and AI status updates cannot change a PDF page or its figure
+// geometry. Keep tracking the full revision for markdown and legacy papers.
+const baseKey = (paper: ArchivePaper): string => JSON.stringify(['archive-cover-v2:1600', paper.id, paper.sourceHash ?? '',
+  canPreparePdf(paper) ? paper.contentVersions!.body : archivePaperRevision(paper)])
 const storedKey = (base: string, fingerprint: string): string => `${base}:${fingerprint}`
 
 /** Complete covers prepare across the entire library; only a few decoded canvases stay in memory. */
 export class ArchiveCoverService {
   private papers = new Map<string, ArchivePaper>()
-  private readyIds = new Set<string>()
+  private eligibleIds = new Set<string>()
   private readonly completed = new Set<string>()
   private readonly hot = new Map<string, Entry>()
   private readonly retired = new Set<Entry>()
@@ -54,19 +58,19 @@ export class ArchiveCoverService {
   private order = 0
   private disposed = false
 
-  sync(papers: readonly ArchivePaper[], readyIds: ReadonlySet<string>): void {
+  sync(papers: readonly ArchivePaper[], eligibleIds: ReadonlySet<string>): void {
     if (this.disposed) return
     this.papers = new Map(papers.map(paper => [paper.id, paper]))
-    this.readyIds = new Set(readyIds)
+    this.eligibleIds = new Set(eligibleIds)
     for (const [base, job] of this.jobs) {
-      if (!this.current(job.paper) || !this.readyIds.has(job.paper.id)) this.cancelJob(base, job)
+      if (!this.current(job.paper) || !this.eligibleIds.has(job.paper.id)) this.cancelJob(base, job)
     }
     const versions = new Set(papers.map(baseKey))
     for (const base of this.completed) if (!versions.has(base)) this.completed.delete(base)
     for (const [base, entry] of this.hot) if (!versions.has(base)) this.retire(entry)
     for (const paper of papers) {
       const base = baseKey(paper)
-      if (paper.workflow.status === 'completed' && readyIds.has(paper.id) && !this.completed.has(base) && !this.hot.has(base)) this.enqueue(paper, 2, true)
+      if ((paper.workflow.status === 'completed' || canPreparePdf(paper)) && eligibleIds.has(paper.id) && !this.completed.has(base) && !this.hot.has(base)) this.enqueue(paper, 2, true)
     }
     this.schedule()
   }
@@ -74,7 +78,7 @@ export class ArchiveCoverService {
   prioritize(documentId: string): void {
     if (this.disposed) return
     const paper = this.papers.get(documentId)
-    if (!paper || !this.readyIds.has(documentId) || this.hot.has(baseKey(paper))) return
+    if (!paper || !this.eligibleIds.has(documentId) || this.hot.has(baseKey(paper))) return
     this.enqueue(paper, 1, true)
     this.schedule()
   }
@@ -121,7 +125,7 @@ export class ArchiveCoverService {
     for (const entry of this.hot.values()) if (entry.documentId === documentId) { this.completed.delete(entry.base); this.retire(entry) }
     if (paper) {
       this.completed.delete(baseKey(paper))
-      if (this.readyIds.has(documentId)) this.enqueue(paper, 1, true)
+      if (this.eligibleIds.has(documentId)) this.enqueue(paper, 1, true)
     }
     this.schedule()
   }
@@ -134,7 +138,7 @@ export class ArchiveCoverService {
     for (const [base, job] of this.jobs) this.cancelJob(base, job)
     for (const entry of this.hot.values()) this.retire(entry)
     this.papers.clear()
-    this.readyIds.clear()
+    this.eligibleIds.clear()
     this.completed.clear()
     // Pinned canvases survive until the scene has released its final texture.
   }
@@ -230,7 +234,7 @@ export class ArchiveCoverService {
     } catch (error) {
       for (const waiter of job.waiters) { waiter.signal.removeEventListener('abort', waiter.cancel); waiter.reject(error) }
       job.waiters.clear()
-      retry = job.background && this.current(job.paper) && this.readyIds.has(job.paper.id) &&
+      retry = job.background && this.current(job.paper) && this.eligibleIds.has(job.paper.id) &&
         (job.controller.signal.aborted ? job.requeueOnAbort : job.attempts < 2)
     } finally {
       if (this.jobs.get(job.base) === job) this.jobs.delete(job.base)

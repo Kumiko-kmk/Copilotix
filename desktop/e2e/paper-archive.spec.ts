@@ -192,6 +192,8 @@ for (const disableWebGL of [false, true]) {
       await window.locator('[data-edge-dock="top"]').hover()
       const navigation = window.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: /文库$/u })
       await expect(navigation).toBeVisible()
+      // Preserve the revealed dock while the pointer crosses its animated edge.
+      await navigation.focus()
       await navigation.click()
       const archive = window.getByRole('region', { name: '文库', exact: true })
       const fallback = archive.getByRole('heading', { name: '当前环境无法显示三维文库' })
@@ -269,6 +271,7 @@ for (const disableWebGL of [false, true]) {
           await expect(archive).toHaveAttribute('data-detail-phase', 'closed')
         }
         await window.keyboard.press('Enter')
+        if (animated && process.platform === 'darwin') await checkFrostedCover(app, window, testInfo)
         await expect(archive).toHaveAttribute('data-detail-phase', 'open', { timeout: 20_000 })
         const abstract = archive.getByRole('tab', { name: /摘要/u })
         const structure = archive.getByRole('tab', { name: /结构/u })
@@ -364,6 +367,37 @@ test('paper archive keeps a paper whose figures were never cropped in the browse
   }
 })
 
+// ANGLE/Metal previously rendered a black rectangle until the scan passed.
+// The fully open frame alone would miss it. Sample only the raised left
+// panel, leaving the intentional redaction bars on the right out of the test.
+async function checkFrostedCover(app: Awaited<ReturnType<typeof launchElectron>>, page: Page, info: ReturnType<typeof test.info>) {
+  const native = await app.browserWindow(page)
+  await page.waitForFunction(() => document.querySelector('.paper-archive-page')?.getAttribute('data-detail-phase') === 'decrypting' &&
+    document.querySelector('.paper-archive-detail')?.getAttribute('aria-busy') === 'true', null, { timeout: 10_000 })
+  // Advance into the middle of the hold so the raised card fills the patch.
+  await page.waitForTimeout(250)
+  const patch = await native.evaluate(async win => {
+    const [w, h] = win.getContentSize()
+    const frame = await win.webContents.capturePage({
+      x: Math.round(w! * 0.12), y: Math.round(h! * 0.38), width: Math.round(w! * 0.27), height: Math.round(h! * 0.3)
+    })
+    const pixels = frame.toBitmap()
+    let total = 0, dark = 0, squares = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      const brightness = (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) / 3
+      if (brightness < 38) dark++
+      total += brightness
+      squares += brightness * brightness
+    }
+    const n = pixels.length / 4, mean = total / n
+    return { mean, dark: dark / n, variation: Math.sqrt(squares / n - mean * mean), png: frame.toPNG().toString('base64') }
+  })
+  await info.attach('archive-frosted-panel', { body: Buffer.from(patch.png, 'base64'), contentType: 'image/png' })
+  expect(patch.dark).toBeLessThan(0.08)
+  expect(patch.mean).toBeGreaterThan(100)
+  expect(patch.variation).toBeGreaterThan(4)
+}
+
 const SOFTWARE_RENDERER = /Microsoft Basic Render|SwiftShader|llvmpipe|Software/iu
 
 /** Scene renders since the counter was installed (each render clears the canvas). */
@@ -399,6 +433,7 @@ async function measureArchivePerformance(window: Page, animated: boolean): Promi
     await window.waitForTimeout(125)
     if (index >= 12 && index % 4 === 0) keys.push(await read())
   }
+  console.info('Archive keyboard samples', JSON.stringify(keys))
   // Without a GPU the case runs with reduced motion: the scene settles at once and a per-second fps
   // sample can rightly read 0, so require that navigation rendered at all. GPUs keep the 30 fps target.
   if (!animated) expect(await sceneRenders(window) - keyRendersBefore).toBeGreaterThan(0)

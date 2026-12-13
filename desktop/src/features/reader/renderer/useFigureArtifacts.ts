@@ -2,20 +2,11 @@ import React from 'react'
 import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
 import { hasSavedFigureCrop, renderDocumentRegion } from './components/ReaderFigureSnapshot'
 import type { ReaderFigureGeometry } from '@features/document/core'
-
-function pngBase64(canvas: HTMLCanvasElement): Promise<string> {
-  return new Promise((resolve, reject) => canvas.toBlob(blob => {
-    if (!blob) { reject(new Error('无法编码整图')); return }
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('无法读取整图'))
-    reader.onload = () => resolve(String(reader.result).split(',', 2)[1]!)
-    reader.readAsDataURL(blob)
-  }, 'image/png'))
-}
+import { FigurePngEncoder } from './figurePng'
+import { beginFigureExport } from './components/figurePageReuse'
 
 /**
- * Crops already confirmed on disk this session. Each existence check makes Main reload and re-derive
- * the whole document, so browsing back over prepared papers repeated that work for every figure.
+ * Avoid repeating IPC and disk checks for crops confirmed in this session.
  * A changed layout gives a new geometry key, so a stale entry is never reused for new geometry.
  */
 const confirmedCrops = new Set<string>()
@@ -32,13 +23,20 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
   geometries: readonly ReaderFigureGeometry[], signal: AbortSignal,
   onProgress?: (available: number, failed: number, total: number) => void,
   /** Called once, before the first crop that has to be rendered from the PDF (none were stored). */
-  onRender?: () => void): Promise<{ available: number; failed: number }> {
+  onRender?: () => void,
+  // A partial manifest or failed decode must be verified again by Main.
+  recheck = false): Promise<{ available: number; failed: number }> {
   const persist = window.copilotix?.cacheDocumentFigure
   const figures = geometries.filter(geometry => geometry.status === 'complete')
   const result = { available: 0, failed: 0 }
   if (!persist || !figures.length) return result
+  const encoder = new FigurePngEncoder()
   let handle: ReturnType<typeof acquirePdfDocument> | undefined
-  const release = (): void => handle?.release()
+  let endExport: (() => void) | undefined
+  const release = (): void => {
+    endExport?.()
+    handle?.release()
+  }
   signal.addEventListener('abort', release, { once: true })
   try {
     for (const geometry of figures) {
@@ -46,7 +44,7 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
       const request = { documentId, figureId: geometry.id,
         geometryKey: JSON.stringify([geometry.pageIndex, geometry.cropBox, geometry.pageSize]) }
       const confirmed = [documentId, geometry.id, request.geometryKey].join('|')
-      if (confirmedCrops.has(confirmed) || await hasSavedFigureCrop(pdfUrl, geometry)) { confirmCrop(confirmed); result.available++; onProgress?.(result.available, result.failed, figures.length); continue }
+      if (!recheck && (confirmedCrops.has(confirmed) || await hasSavedFigureCrop(pdfUrl, geometry))) { confirmCrop(confirmed); result.available++; onProgress?.(result.available, result.failed, figures.length); continue }
       try {
         const existing = await persist(request)
         signal.throwIfAborted()
@@ -55,11 +53,12 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
         handle ??= acquirePdfDocument(pdfUrl)
         const document = await handle.promise
         signal.throwIfAborted()
+        endExport ??= beginFigureExport(document)
         const canvas = await renderDocumentRegion(document, geometry, 1800, signal)
         try {
-          const png = await pngBase64(canvas)
+          const png = await encoder.encode(canvas, signal)
           signal.throwIfAborted()
-          const saved = await persist({ ...request, sourceRevision: existing.sourceRevision, pngBase64: png })
+          const saved = await persist({ ...request, sourceRevision: existing.sourceRevision, pngBytes: png })
           if (saved.imagePath) { confirmCrop(confirmed); result.available++ }
           else result.failed++
         } finally { canvas.width = 0; canvas.height = 0 }
@@ -69,10 +68,12 @@ export async function ensureFigureArtifacts(documentId: string, pdfUrl: string,
         console.warn('整图文件暂未生成', geometry.id, error)
       }
       onProgress?.(result.available, result.failed, figures.length)
-      await new Promise(resolve => window.setTimeout(resolve, 32))
+      // Both the IPC write and the next lookup yield to other work. A timer
+      // between crops can be throttled for seconds in a background window.
     }
     return result
   } finally {
+    encoder.dispose()
     signal.removeEventListener('abort', release)
     release()
   }

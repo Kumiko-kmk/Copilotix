@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,7 +10,9 @@ const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'copilotix-uninstall-cleanup-'))
+  // On macOS /var is itself a symlink. Use its real directory for the
+  // safe fixture; links created inside it must still fail the production checks.
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'copilotix-uninstall-cleanup-'))
   roots.push(root)
   const appData = join(root, 'appData')
   const userData = join(appData, 'Copilotix-Translation-v2')

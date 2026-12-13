@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BLOCK_MAPPING_VERSION } from '@features/parsing/core/blockMapping'
 import type { TranslationBatchCommit } from '@features/translation/contract/translationBatch'
 import type { CopilotixTask } from '@features/library/contract/documentTypes'
-import { flattenSegments, TRANSLATION_PIPELINE_VERSION, type TableTranslationRequest } from '@features/translation/contract/translationPlanProtocol'
+import { flattenSegments, TRANSLATION_PIPELINE_VERSION, type PlainTranslationRequest, type TableTranslationRequest } from '@features/translation/contract/translationPlanProtocol'
+import type { PlanMetadata } from '../../../src/features/translation/utility/planModel'
 import { MarkdownTranslationPlanManager } from '../../../src/features/translation/utility/markdownTranslationPlan'
 import { V2Database } from '../../../src/platform/database/utility/v2Database'
 import { V2TaskRepositoryCompat } from '../../../src/features/library/utility/v2TaskRepositoryCompat'
@@ -71,8 +72,8 @@ function absolutePath(root: string, relativePath: string): string {
   return join(root, ...relativePath.split('/'))
 }
 
-async function readJson(path: string): Promise<any> {
-  return JSON.parse(await readFile(path, 'utf8')) as any
+async function readJson<T = unknown>(path: string): Promise<T> {
+  return JSON.parse(await readFile(path, 'utf8')) as T
 }
 
 function closeFixture(fixture: Fixture): void {
@@ -109,8 +110,8 @@ describe('utility markdown translation plan manager', () => {
       expect(opened.failed).toBe(0)
       expect((await manager.listWork(fixture.task.id, fixture.jobId)).items.every((unit) => unit.status === 'completed')).toBe(true)
       const metadataPath = absolutePath(fixture.outputDir, `.translation/${fixture.jobId}/plan.json`)
-      const metadata = await readJson(metadataPath)
-      metadata.units.forEach((unit: { status: string }) => { unit.status = 'failed' })
+      const metadata = await readJson<PlanMetadata>(metadataPath)
+      metadata.units.forEach((unit) => { unit.status = 'failed' })
       await writeFile(metadataPath, JSON.stringify(metadata), 'utf8')
       fixture.database.connection.prepare("UPDATE translation_blocks SET status='failed',translated_markdown=NULL,error='Core utility operation failed' WHERE job_id=?").run(fixture.jobId)
       await expect(manager.open(fixture.task.id, fixture.jobId)).resolves.toMatchObject({ completed: opened.total, failed: 0 })
@@ -140,7 +141,7 @@ describe('utility markdown translation plan manager', () => {
       expect(JSON.stringify(descriptor)).not.toContain('Hello')
       expect(descriptor.requestPath).toMatch(/^\.translation\/[0-9a-f-]+\/requests\/[0-9a-f-]+\.json$/iu)
 
-      const request = await readJson(absolutePath(fixture.outputDir, descriptor.requestPath))
+      const request = await readJson<PlainTranslationRequest>(absolutePath(fixture.outputDir, descriptor.requestPath))
       expect(request.segments.length).toBeGreaterThan(0)
       expect(request.segments.some((segment: { text: string }) => segment.text.includes('KEEP'))).toBe(false)
       const planText = await readFile(absolutePath(fixture.outputDir, `.translation/${fixture.jobId}/plan.json`), 'utf8')
@@ -158,7 +159,7 @@ describe('utility markdown translation plan manager', () => {
       await manager.open(fixture.task.id, fixture.jobId)
       const firstWork = await manager.listWork(fixture.task.id, fixture.jobId)
       const descriptor = firstWork.items[0]!
-      const request = await readJson(absolutePath(fixture.outputDir, descriptor.requestPath))
+      const request = await readJson<PlainTranslationRequest>(absolutePath(fixture.outputDir, descriptor.requestPath))
       const response = {
         protocol: 'copilotix-translation-plain-v1',
         unitId: request.unitId,
@@ -189,7 +190,7 @@ describe('utility markdown translation plan manager', () => {
       await manager.open(fixture.task.id, fixture.jobId)
       const descriptor = (await manager.listWork(fixture.task.id, fixture.jobId)).items[0]!
       expect(descriptor.kind).toBe('table')
-      const request = await readJson(absolutePath(fixture.outputDir, descriptor.requestPath)) as TableTranslationRequest
+      const request = await readJson<TableTranslationRequest>(absolutePath(fixture.outputDir, descriptor.requestPath))
       const cells = request.tables[0]!.rows.flat()
       expect(cells).toEqual(expect.arrayContaining([
         expect.objectContaining({ tag: 'th', row: 0, column: 0, rowspan: 2, colspan: 1 }),
@@ -217,10 +218,10 @@ describe('utility markdown translation plan manager', () => {
       expect(published).toContain('rowspan="2"')
       expect(published).toContain('colspan="2"')
       expect(published).toContain('译:Head')
-      const manifest = await readJson(join(fixture.outputDir, 'translation.manifest.json'))
+      const manifest = await readJson<{ markdownFormat: string; blocks: { markdown: string }[] }>(join(fixture.outputDir, 'translation.manifest.json'))
       expect(manifest.markdownFormat).toBe('markdown-html-math-v1')
-      expect(manifest.blocks[0].markdown).toContain('<table')
-      expect(manifest.blocks[0].markdown).toBe(published.trimEnd())
+      expect(manifest.blocks[0]?.markdown).toContain('<table')
+      expect(manifest.blocks[0]?.markdown).toBe(published.trimEnd())
     } finally {
       closeFixture(fixture)
     }
@@ -273,7 +274,7 @@ describe('utility markdown translation plan manager', () => {
       const manager = new MarkdownTranslationPlanManager(fixture.repository)
       await manager.open(fixture.task.id, fixture.jobId)
       const descriptor = (await manager.listWork(fixture.task.id, fixture.jobId)).items[0]!
-      const request = await readJson(absolutePath(fixture.outputDir, descriptor.requestPath))
+      const request = await readJson<PlainTranslationRequest>(absolutePath(fixture.outputDir, descriptor.requestPath))
       await writeFile(absolutePath(fixture.outputDir, descriptor.responsePath), `${JSON.stringify({
         protocol: 'copilotix-translation-plain-v1',
         unitId: request.unitId,

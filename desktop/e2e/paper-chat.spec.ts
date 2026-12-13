@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { createE2EWorkspace, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { closeCredentialTest, createE2EWorkspace, openPaperFromLibrary, seedReaderTask } from './helpers'
 
 test('reuses the translation API and switches chat models without a second settings page', async () => {
   test.setTimeout(60_000)
@@ -88,8 +88,5 @@ test('reuses the translation API and switches chat models without a second setti
   } catch (error) {
     await test.info().attach('application-log', { body: await readFile(join(workspace.userData, 'copilotix-desktop.log')), contentType: 'text/plain' })
     throw error
-  } finally {
-    await app?.close()
-    await workspace.cleanup()
-  }
+  } finally { await closeCredentialTest(app, workspace) }
 })

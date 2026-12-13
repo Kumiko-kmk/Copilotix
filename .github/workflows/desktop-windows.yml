@@ -2,8 +2,8 @@ name: Desktop Windows
 
 on:
   push:
-    # Protected master is verified by its PR; the tag runs release acceptance.
-    branches: ['port/macos-arm64-full']
+    # Check the integration result on master. Only version tags can publish.
+    branches: ['master', 'port/macos-arm64-full']
     tags: ['desktop-v*']
   pull_request:
     # The protected master branch requires build for every pull request.
@@ -42,14 +42,15 @@ jobs:
       # Affected-test base: the PR target or the previous master head; empty falls back to merge-base(origin/master).
       COPILOTIX_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          persist-credentials: false
           # Affected-test selection diffs against the base commit.
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
         with:
           version: 11.19.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
           cache: pnpm
@@ -69,6 +70,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install Electron before tests
         run: ./desktop/scripts/install-electron-ci.ps1
+      - run: pnpm docs:check
       - run: pnpm desktop:lint
       - run: pnpm desktop:typecheck
       # Module boundaries (ADR-0001): warnings are the migration backlog, errors fail the build.
@@ -113,7 +115,7 @@ jobs:
       - name: Verify bundle download, integrity, extraction and deletion
         if: env.FULL_VALIDATION == 'true'
         run: pnpm desktop:test:release-download:install
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: env.FULL_VALIDATION == 'true'
         with:
           name: Copilotix-Windows-x64
@@ -125,7 +127,7 @@ jobs:
             release/安装说明.txt
             release/advanced/SHA256SUMS.txt
             release/advanced/release-manifest.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: env.FULL_VALIDATION == 'true'
         with:
           name: Copilotix-Windows-x64-Bundle
@@ -135,7 +137,7 @@ jobs:
 
       - name: Preserve Windows verification reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Copilotix-Windows-verification-reports
           if-no-files-found: ignore
@@ -163,13 +165,14 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
         with:
           version: 11.19.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
           cache: pnpm
@@ -196,7 +199,7 @@ jobs:
           COPILOTIX_E2E_SHARD: ${{ matrix.shard }}/3
       - name: Preserve E2E shard reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Copilotix-Windows-e2e-reports-${{ matrix.shard }}
           if-no-files-found: ignore
@@ -230,13 +233,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: Copilotix-Windows-x64
           path: release

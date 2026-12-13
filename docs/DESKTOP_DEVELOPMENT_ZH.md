@@ -1,9 +1,9 @@
 # 桌面開發與測試
 
-Windows x64；Node **24.19.0**、pnpm **11.19.0**（系統 Node 24.11.1 曾靜默崩潰留下舊 out）。版本源為 package.json；進程與資料契約見 [架構](ARCHITECTURE_ZH.md)。
+Windows x64 與 Apple silicon macOS。Node **24.19.0**、pnpm **11.19.0**（系統 Node 24.11.1 曾靜默崩潰留下舊 out）。版本源為 package.json；進程與資料契約見 [架構](ARCHITECTURE_ZH.md)。
 
 ```powershell
-pnpm install
+pnpm install --frozen-lockfile
 pnpm desktop:dev
 ```
 
@@ -51,7 +51,15 @@ Vitest ≤2 workers、Windows Playwright 每 runner 單 worker；三片由 playw
 
 ## 構建與文檔
 
+`pnpm docs:check` 使用與應用相同的 Markdown 語法樹，根據 Git 索引驗證相對路徑、大小寫、章節錨點、圖片說明和 GitHub Wiki 內部連結。新增檔案先加入索引，外部網站與實際 GitHub 顯示另行驗證。
+
 `pnpm desktop:build:bundles` 生成四個 bundle；僅明確要求才 `pnpm desktop:release:from-built`，詳見 [發布](DESKTOP_RELEASE_ZH.md)。Wiki 源在 docs/wiki，提交源文件不等於已發布 Wiki。安全、持久化、來源校驗、取消恢復回歸必須保留。
+
+## 导入性能与封面回归
+
+- 按[真机验收步骤](MACOS_ACCEPTANCE_ZH.md)独立记录 PDF 选择、解析、翻译、档案保存及展开。离线使用 `rangeAssembly.test.ts`、`figureTemplates.test.ts`、`briefRevision.test.ts`、`ReaderFigureSnapshot.lifecycle.test.tsx` 与 `pdfDocumentCache.test.ts` 验证边界和失败恢复。
+- `archiveCover.test.ts`、`archiveCoverStore.test.ts` 和 `paper-archive.spec.ts` 区分无图、全歧义和已有可核对跨页清单。给定图组提示时禁止把缺少可靠整图的单页当成成功。界面验收还需在解密途中取样左侧磨砂封面。
+- 内存比较使用相同论文、窗口尺寸、倍率和操作步骤，分别看初次裁图与已有 PNG 的会话。记录完整进程树的物理内存及各进程工作集，区分活跃、刚离开和空闲后的状态。
 
 ## 待验证事项
 

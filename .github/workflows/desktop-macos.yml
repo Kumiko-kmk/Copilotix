@@ -3,26 +3,45 @@ name: Desktop macOS ARM64
 on:
   pull_request:
   push:
-    branches: [work/macos-build, port/macos-arm64-full]
+    branches: [master, work/macos-build, port/macos-arm64-full]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   macos-arm64:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.19.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
-      - name: Install pinned pnpm
-        run: npm install --global pnpm@11.19.0
+          cache: pnpm
       - run: test "$(uname -m)" = arm64
       - run: pnpm install --frozen-lockfile
+      - run: pnpm desktop:typecheck
+      - run: pnpm desktop:lint
+      - run: pnpm desktop:deps
+      - name: Test platform integrations, keychain and all application modules
+        run: pnpm desktop:test:full
       - run: pnpm desktop:build
+      - name: Build Lite for the shared reader regression suite
+        run: pnpm desktop:build:lite
+      - name: Exercise native windows, imports, citations, figures and archive persistence
+        env:
+          COPILOTIX_E2E_REAL_PDF: ${{ github.workspace }}/desktop/resources/tutorial/Attention Is All You Need.pdf
+        run: pnpm --dir desktop exec playwright test --workers=1 --forbid-only
       - name: Build and exercise the full application and disk image
         # Use only the ad-hoc identity configured in package-macos.mjs.
         env:
@@ -35,11 +54,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: desktop/dist-macos-*/artifacts/*
-      - name: Exercise platform integrations and storage
-        run: >
-          pnpm --dir desktop exec vitest run
-          tests/platform/codexRuntime.test.ts tests/platform/credentialVault.test.ts tests/platform/nativeKeychain.test.ts
-          tests/features/zotero/zoteroBridge.test.ts tests/features/library/libraryMaintenance.test.ts
-          tests/features/library/archiveInstanceUploads.test.ts
-      - name: Exercise native menus, reader windows and Dock activation
-        run: pnpm --dir desktop exec playwright test window-controls.spec.ts --grep 'macOS keeps' --workers=1 --forbid-only

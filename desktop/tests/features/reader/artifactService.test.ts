@@ -20,6 +20,10 @@ describe('result archive filtering', () => {
     expect(shouldIncludeResultZipEntry('.translationary/notes.md')).toBe(true)
     expect(shouldIncludeResultZipEntry('nested/.translation/notes.md')).toBe(true)
     expect(shouldIncludeResultZipEntry('.gitignore')).toBe(true)
+    expect(shouldIncludeResultZipEntry('.copilotix-result.zip.partial-job')).toBe(false)
+    expect(shouldIncludeResultZipEntry('.parsed.partial-job\\result-0.zip')).toBe(false)
+    expect(shouldIncludeResultZipEntry('images/figures/panel.png.partial-' + 'a'.repeat(36))).toBe(false)
+    expect(shouldIncludeResultZipEntry('images/partial-legend.png')).toBe(true)
   })
 })
 

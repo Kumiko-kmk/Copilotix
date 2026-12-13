@@ -1,3 +1,4 @@
+import type { Nodes } from 'mdast'
 import { describe, expect, it } from 'vitest'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
@@ -9,8 +10,8 @@ import { projectFigureMarkdown, type FigureArtifact } from '../../src/features/r
 
 describe("standardMarkdown", () => {
   const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath)
-  const flatten = (node: any): any[] => [node, ...(node.children ?? []).flatMap(flatten)]
-  const nodes = (markdown: string): any[] => flatten(parser.parse(markdown))
+  const flatten = (node: Nodes): Nodes[] => [node, ...('children' in node ? node.children.flatMap(flatten) : [])]
+  const nodes = (markdown: string): Nodes[] => flatten(parser.parse(markdown))
 
   describe('rich reader format', () => {
     it('retains merged cells, superscripts, spacing, and code while canonicalizing alternate math', () => {
@@ -50,13 +51,13 @@ describe("standardMarkdown", () => {
       const source = '<table><caption>Results</caption><tr><th rowspan="2">Model</th><th colspan="2">Score</th></tr><tr><td>A</td><td>B</td></tr><tr><td colspan="2"><img src="images/figure.png" alt="plot">DDPM</td><td>3.17</td></tr></table>'
       const result = normalizeMarkdown(source)
       const table = nodes(result.markdown).find((node) => node.type === 'table')
-      expect(table.children.map((row: any) => row.children.length)).toEqual([3, 3, 3])
-      expect(table.children[1].children[0].children[0].value).toBe('Model')
+      expect(table?.children.map((row) => row.children.length)).toEqual([3, 3, 3])
+      expect(table?.children[1]?.children[0]?.children[0]).toMatchObject({ value: 'Model' })
       expect(nodes(result.markdown).filter((node) => node.type === 'image')).toHaveLength(1)
       expect(nodes(result.markdown).filter((node) => node.type === 'html')).toHaveLength(0)
       expect(result.tablesConverted).toBe(1)
       expect(result.markdown).toContain('Results')
-      expect(table.children[0].children[2].children).toEqual([])
+      expect(table?.children[0]?.children[2]?.children).toEqual([])
       expect(normalizeMarkdown(result.markdown).markdown).toBe(result.markdown)
     })
 
@@ -64,18 +65,18 @@ describe("standardMarkdown", () => {
       const caption = 'Table caption with a sufficiently long explanation of all experimental results.'
       const result = normalizeMarkdown(`<table><tr><td>A</td><td>B</td><td>C</td></tr><tr><td rowspan="2" colspan="2">${caption}</td><td>1</td></tr><tr><td>2</td></tr></table>`).markdown
       expect(result.split(caption)).toHaveLength(2)
-      expect(nodes(result).find((node) => node.type === 'table').children.map((row: any) => row.children.length)).toEqual([3, 3, 3])
+      expect(nodes(result).find((node) => node.type === 'table')?.children.map((row) => row.children.length)).toEqual([3, 3, 3])
     })
 
     it('preserves math as math, including norm operators inside generated tables', () => {
       const source = String.raw`Inline \(x^2\).` + '\n\n' + String.raw`\[\frac{x}{y}\]` + '\n\n' + String.raw`<table><tr><td>Objective</td></tr><tr><td>$\left\|x\right\|^2 + |y|$</td></tr></table>`
       const result = normalizeMarkdown(source).markdown
-      const math = nodes(result).filter((node) => ['math', 'inlineMath'].includes(node.type))
+      const math = nodes(result).filter((node) => node.type === 'math' || node.type === 'inlineMath')
       expect(math.map((node) => node.value)).toContain('x^2')
       expect(math.map((node) => node.value)).toContain(String.raw`\frac{x}{y}`)
       expect(result).toContain(String.raw`\left\Vert x\right\Vert ^2 + \vert y\vert`)
       expect(nodes(result).filter((node) => node.type === 'code')).toHaveLength(0)
-      expect(nodes(result).find((node) => node.type === 'table').children[1].children).toHaveLength(1)
+      expect(nodes(result).find((node) => node.type === 'table')?.children[1]?.children).toHaveLength(1)
       expect(normalizeMarkdown(result).markdown).toBe(result)
     })
 
@@ -95,7 +96,7 @@ describe("standardMarkdown", () => {
       expect(result).toContain('> Quoted')
       expect(result).toContain('3. First')
       expect(result).toContain('   - Nested')
-      expect(nodes(result).find((node) => node.type === 'code').value).toBe('<table>\n\\(not math\\)')
+      expect(nodes(result).find((node) => node.type === 'code')?.value).toBe('<table>\n\\(not math\\)')
       expect(result).not.toContain('bad')
       expect(nodes(result).some((node) => node.type === 'thematicBreak')).toBe(true)
     })
@@ -104,7 +105,7 @@ describe("standardMarkdown", () => {
       const source = '```html\n<table>\\(x\\)</table>\n```\n\n`\\[literal\\]`'
       const result = normalizeMarkdown(source)
       expect(nodes(result.markdown).filter((node) => node.type === 'math' || node.type === 'inlineMath')).toHaveLength(0)
-      expect(nodes(result.markdown).find((node) => node.type === 'code').value).toBe('<table>\\(x\\)</table>')
+      expect(nodes(result.markdown).find((node) => node.type === 'code')?.value).toBe('<table>\\(x\\)</table>')
     })
 
     it('resolves shared references with the first definition and rewrites only images', () => {
@@ -124,8 +125,8 @@ describe("standardMarkdown", () => {
     it('keeps pipes, backticks, entities, URLs and multiple paragraphs in table cells readable', () => {
       const result = normalizeMarkdown('<table><tr><td>A | B</td><td><code>x|y</code></td></tr><tr><td><p>One &amp; two</p><p>Three</p></td><td>https://example.org/path</td></tr></table>').markdown
       const table = nodes(result).find((node) => node.type === 'table')
-      expect(table.children.every((row: any) => row.children.length === 2)).toBe(true)
-      expect(nodes(result).find((node) => node.type === 'inlineCode').value).toBe('x|y')
+      expect(table?.children.every((row) => row.children.length === 2)).toBe(true)
+      expect(nodes(result).find((node) => node.type === 'inlineCode')?.value).toBe('x|y')
       expect(result).toContain('One & two Three')
       expect(result).toContain('[https://example.org/path](https://example.org/path)')
       expect(normalizeMarkdown(result).markdown).toBe(result)

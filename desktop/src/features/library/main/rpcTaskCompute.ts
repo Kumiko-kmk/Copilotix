@@ -44,6 +44,16 @@ export class RpcTaskCompute implements TaskComputePort {
     }, { timeoutMs: COMPUTE_RPC_TIMEOUT_MS })
   }
 
+  async parserRangeCount(taskId: string, signal: AbortSignal): Promise<number> {
+    const result = await this.supervisor.request('compute:parser-range-count', { taskId }, { signal, timeoutMs: COMPUTE_RPC_TIMEOUT_MS })
+    return result.pageCount
+  }
+
+  async assembleParserRanges(taskId: string, jobId: string, pageCount: number, signal: AbortSignal): Promise<boolean> {
+    const result = await this.supervisor.request('compute:assemble-parser-ranges', { taskId, jobId, pageCount }, { signal, timeoutMs: COMPUTE_RPC_TIMEOUT_MS })
+    return result.verified
+  }
+
   async normalizeParserOutput(task: CopilotixTask, extractedDir: string, jobId?: string): Promise<NormalizeParserOutputResult> {
     return this.supervisor.request('compute:normalize-parser', {
       task,

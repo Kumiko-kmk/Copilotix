@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 import ts from 'typescript'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { DocumentFeed } from '../src/features/library/main/documentFeed'
 import { ArtifactService } from '../src/features/reader/main/artifactService'
 import { DocumentModelStore } from '@features/document/utility'
@@ -14,7 +14,14 @@ import { ModelRuntime } from '@platform/models/runtime/modelRuntime'
 import { defaultConnections } from '@platform/models/contract/models'
 import { TranslationHttpError } from '@features/translation/main/providers'
 import type { DocumentSummary } from '@features/library/contract/documentSchemas'
-const BASELINE = '82aab2d'
+const BASELINE = '82aab2d3016585f91d1b0a9c8a989e1ee94be6e8'
+const moved = new Map([
+  ['../contract/markdownEdits', '@features/document/contract/markdownEdits'],
+  ['../core/readerDocument', '@features/document/core'],
+  ['../core/readerFigureGroups', '@features/document/core'],
+  ['../runtime/markdownEditsFile', '@features/document/runtime']
+])
+
 /** Execute trusted repository baseline components, keeping the working tree intact. */
 async function baseline<T>(path: string): Promise<T> {
   const source = execFileSync('git', ['show', BASELINE + ':desktop/src/' + path], { encoding: 'utf8' })
@@ -22,8 +29,12 @@ async function baseline<T>(path: string): Promise<T> {
   const imports = new Map<string, unknown>()
   for (const match of compiled.matchAll(/require\("([^"]+)"\)/gu)) {
     const name = match[1]!
+    // This compares the pinned components against the same current helpers.
+    // Several shared reader helpers moved into the document module in 1.4.
     const location = name.startsWith('.') ? resolve('src', dirname(path), name) : name
-    imports.set(name, await vi.importActual(location))
+    if (name === '@features/parsing/core') {
+      imports.set(name, { ...await vi.importActual<object>(name), ...await vi.importActual<object>('@features/document/core') })
+    } else imports.set(name, await vi.importActual(moved.get(name) ?? location))
   }
   const module = { exports: {} }
   new Function('exports', 'require', 'module', compiled)(module.exports, (name: string) => imports.get(name), module)
@@ -37,6 +48,7 @@ describe.skipIf(process.env.COPILOTIX_ARCH_BENCH !== '1')('architecture componen
     const oldRetry = await baseline<{ withRetry<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> }>('features/translation/main/translationPlanOrchestrator.ts')
     const rows: DocumentSummary[] = Array.from({ length: 128 }, (_, i) => ({ id: randomUUID(), originalName: 'paper-' + i + '.pdf', displayName: 'paper-' + i, sourceHash: 'hash', workflow: { status: 'parsing', progress: 0, activeJobKind: 'parse', error: null }, processing: { translationProvider: 'qwen' }, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }))
     const feedMetrics: Array<{ fullLibraryQueries: number; documentQueries: number; events: number }> = []
+    onTestFinished(() => { vi.useRealTimers() })
     for (const Feed of [oldFeed.DocumentFeed, DocumentFeed]) {
       const all = vi.fn(async () => structuredClone(rows)), one = vi.fn(async (id: string) => structuredClone(rows.find(r => r.id === id)!))
       let events = 0
@@ -48,6 +60,7 @@ describe.skipIf(process.env.COPILOTIX_ARCH_BENCH !== '1')('architecture componen
       feedMetrics.push({ fullLibraryQueries: all.mock.calls.length, documentQueries: one.mock.calls.length, events })
     }
     const root = await mkdtemp(join(tmpdir(), 'architecture-bench-')), id = rows[0]!.id
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
     const markdown = Array.from({ length: 120 }, (_, i) => '# Section ' + i + String.fromCharCode(10, 10) + '中文 English paragraph ' + i + ' $x^2+y^2=z^2$. '.repeat(20)).join(String.fromCharCode(10, 10))
     await writeFile(join(root, 'full.md'), markdown)
     await writeFile(join(root, 'block_list.json'), JSON.stringify({ version: 3, mappings: [] }))

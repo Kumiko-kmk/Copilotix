@@ -17,6 +17,7 @@ import { workflowSummaryText } from './documentStatus'
 import WorkflowSteps from './WorkflowSteps'
 import { takeLibraryFocus } from './archive/libraryFocus'
 import type { ArchivePreparationStep } from './archive/useArchivePreparation'
+import { canPreparePdf } from './archive/useImportCovers'
 import { useArchiveCatalog } from './archive/useArchiveCatalog'
 import ArchiveNetwork from './archive/ArchiveNetwork'
 import './archive/paperArchive.css'
@@ -31,6 +32,8 @@ type Selection = { cell: ArchiveCell; paper: ArchivePaper | null }
 
 export default function LibraryPage(props: {
   documents: DocumentSummary[]
+  recentImportIds?: readonly string[]
+  coverSlot?: React.RefObject<ArchiveCoverService | null>
   onOpen(documentId: string): void
   onCreate(): void
   /** AI structured readings; the AI tab is hidden until App provides a source. */
@@ -135,20 +138,25 @@ export default function LibraryPage(props: {
     return () => window.clearInterval(timer)
   }, [statsOpen])
 
+  const { coverSlot } = props
   React.useEffect(() => {
-    const service = new ArchiveCoverService()
+    const service = coverSlot?.current ?? new ArchiveCoverService()
+    if (coverSlot) coverSlot.current = service
     coversRef.current = service
     const stop = window.copilotix?.figureInsight?.onChanged(({ documentId, state }) => {
       if (state.status === 'ready') service.invalidate(documentId)
     })
-    return () => { stop?.(); coversRef.current = null; service.dispose() }
-  }, [])
+    return () => { stop?.(); coversRef.current = null; if (!coverSlot) service.dispose() }
+  }, [coverSlot])
 
   React.useEffect(() => {
-    const readyIds = new Set(props.documents.filter(paper => paper.workflow.status === 'completed' && (!props.insights || catalog.get(paper.id)?.ready)).map(paper => paper.id))
-    coversRef.current?.sync(props.documents, readyIds)
+    const recent = new Set(props.recentImportIds)
+    const eligible = new Set(props.documents.filter(paper =>
+      (canPreparePdf(paper) && (paper.workflow.status === 'translating' || recent.has(paper.id))) ||
+      (paper.workflow.status === 'completed' && (!props.insights || catalog.get(paper.id)?.ready))).map(paper => paper.id))
+    coversRef.current?.sync(props.documents, eligible)
     if (selection.paper) coversRef.current?.prioritize(selection.paper.id)
-  }, [props.documents, props.insights, catalog, selection.paper?.id])
+  }, [props.documents, props.recentImportIds, props.insights, catalog, selection.paper?.id])
 
   React.useEffect(() => {
     const host = hostRef.current

@@ -51,12 +51,22 @@ test('archive renders maths across fields and tabs without clipping or changing 
     await archive.getByRole('button', { name: '查看档案' }).click()
     await expect(archive).toHaveAttribute('data-detail-phase', 'open', { timeout: 20_000 })
     await expect(archive.locator('.paper-archive-detail header .katex')).toHaveCount(2)
+    // Exercise every face in the packaged stylesheet, including rarely used sizes.
+    const fonts = await page.evaluate(async () => {
+      const faces = Array.from(document.fonts).filter(font => font.family.includes('KaTeX_'))
+      await Promise.all(faces.map(font => font.load()))
+      return faces.filter(font => font.status === 'loaded').map(font => [font.family, font.weight, font.style].join(':'))
+    })
+    expect(new Set(fonts).size).toBeGreaterThanOrEqual(20)
     await expect(archive.locator('.paper-archive-fields .katex')).toHaveCount(6)
     await expect(archive.locator('.paper-archive-translated-abstract .katex')).toHaveCount(3)
     await expect(archive.locator('.paper-archive-translated-abstract code')).toHaveText('d_model')
     for (const size of [{ width: 1100, height: 720 }, { width: 1600, height: 900 }]) {
       const win = await app.browserWindow(page)
-      await win.evaluate((window, next) => window.setContentSize(next.width, next.height), size)
+      // AppKit clamps normal windows to the area below the menu bar. Use
+      // the full requested CSS viewport even on smaller laptop displays.
+      if (process.platform === 'darwin') await page.setViewportSize(size)
+      else await win.evaluate((window, next) => window.setContentSize(next.width, next.height), size)
       await expect.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(size)
       for (const name of ['摘要', '背景', '结论', '讨论']) {
         const tab = archive.getByRole('tab', { name: new RegExp(name, 'u') })

@@ -12,7 +12,7 @@ type Figure = z.infer<typeof figureInsightLocationSchema>
 const policy = new PathPolicy()
 const hash = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex')
 const absent = (error: unknown): boolean => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-const VERSION = 'archive-cover-source-v1'
+const VERSION = 'archive-cover-source-v2'
 const manifestSchema = z.object({ version: z.literal(1), figures: z.array(figureInsightLocationSchema).max(2000) }).strict()
   .refine(value => new Set(value.figures.map(figure => figure.figureId)).size === value.figures.length)
 

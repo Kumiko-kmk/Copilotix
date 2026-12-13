@@ -279,7 +279,7 @@ describe('MarkdownPane', () => {
     expect(view.container.textContent).toContain('<12>')
   })
 
-  it('shows one compound PDF figure before its localized caption', async () => {
+  it.each([true, false])('keeps panels together before the caption with PDF available = %s', async pdf => {
     const blocks = [
       { ...block('chart-a', '![](images/a.jpg)  \n(a)'), annotationKey: 'content:1' },
       { ...block('chart-b', '![](images/b.jpg)  \n(b)  \noriginal legend'), annotationKey: 'content:2', order: 1 },
@@ -315,7 +315,7 @@ describe('MarkdownPane', () => {
         active
         blocks={blocks}
         assetBaseUrl="copilotix-asset://task/"
-        pdfUrl="copilotix-asset://task/original.pdf"
+        pdfUrl={pdf ? 'copilotix-asset://task/original.pdf' : undefined}
         figureGroups={[group]}
         taskId="task"
         view="translated"
@@ -328,6 +328,14 @@ describe('MarkdownPane', () => {
       />
     )
     await waitFor(() => expect(view.container.querySelector('.markdown-scroll')?.getAttribute('data-render-state')).toBe('ready'))
+    if (!pdf) {
+      const panels = view.container.querySelectorAll<HTMLImageElement>('.reader-figure-mosaic img')
+      expect(Array.from(panels, panel => panel.src)).toEqual(['copilotix-asset://task/images/a.jpg', 'copilotix-asset://task/images/b.jpg'])
+      expect(view.container.querySelectorAll('.markdown-body img')).toHaveLength(2)
+      expect(view.container.querySelector('.reader-figure-snapshot')).toBeNull()
+      expect(view.container.querySelector('.reader-figure-caption')?.textContent).toBe('图 4：模型比较。')
+      return
+    }
     const snapshot = view.container.querySelector('.reader-figure-snapshot')!
     const caption = view.container.querySelector('.reader-figure-caption')!
     expect(view.container.querySelectorAll('.reader-figure-snapshot')).toHaveLength(1)

@@ -1,14 +1,14 @@
-## Change
+## 变更与原因 · Summary
 
-Describe the problem and resulting behavior.
+<!-- 说明用户会看到的变化和关联 Issue。 -->
 
-## Validation
+## 验证 · Validation
 
-List checks performed and any remaining limitations.
+<!-- 列出平台、版本、执行过的命令及结果。注明尚未验证的部分。界面修改可附脱敏截图。 -->
 
-## Compatibility
+## 兼容与恢复 · Compatibility
 
-For database, IPC or release changes, describe compatibility and recovery behavior.
+<!-- 如涉及作业、存储、IPC、打包或发布，说明对旧文库和中断恢复的影响。 -->
 
-- [ ] Relevant documentation updated.
-- [ ] Third-party licenses and notices preserved.
+- [ ] 已同步相关文档与测试，并保留第三方许可。
+- [ ] 已移除凭据、签名链接、个人路径、私有文献和安装包。

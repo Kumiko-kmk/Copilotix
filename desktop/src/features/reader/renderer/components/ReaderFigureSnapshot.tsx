@@ -1,12 +1,14 @@
 import React from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { acquirePdfDocument } from '@platform/pdf/renderer/pdfDocumentCache'
+import { clearSurface, offerSurface, takeSurface } from './figureHandoff'
+import { releaseFigurePage } from './figurePageReuse'
 import type { ReaderFigureGroup } from '@features/document/core'
 
 export type FigureRenderState = 'pending' | 'ready' | 'failed'
 export const FIGURE_MAX_PIXELS = 8_000_000
 export const FIGURE_MAX_EDGE = 8192
-export const FIGURE_CACHE_BYTES = 64 * 1024 * 1024
+export const FIGURE_CACHE_BYTES = 20 * 1024 * 1024
 const FIGURE_RENDER_TIMEOUT_MS = 30_000
 const FIGURE_RENDER_CONCURRENCY = 2
 const pendingRenders: Array<() => void> = []
@@ -32,7 +34,7 @@ export default function ReaderFigureSnapshot(props: {
   onStateChange(state: FigureRenderState): void
 }): React.JSX.Element {
   const hostRef = React.useRef<HTMLDivElement>(null)
-  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const canvasSlot = React.useRef<HTMLDivElement>(null)
   const callbacks = React.useRef(props)
   callbacks.current = props
   const key = props.pdfUrl + '|' + props.group.pageIndex + '|' + props.group.cropBox.join(',') + '|' + props.group.pageSize.join(',')
@@ -42,9 +44,12 @@ export default function ReaderFigureSnapshot(props: {
 
   React.useEffect(() => {
     const host = hostRef.current
-    if (!host) return
+    const slot = canvasSlot.current
+    if (!host || !slot) return
     let cancelled = false
     let started = false
+    let attached = false
+    let duplicate: HTMLCanvasElement | undefined
     let release: (() => void) | undefined
     let timeoutId: number | undefined
     const input = callbacks.current
@@ -57,38 +62,56 @@ export default function ReaderFigureSnapshot(props: {
       started = true
       const article = host.closest<HTMLElement>('.markdown-body')
       const width = Math.max(1, host.parentElement?.clientWidth || article?.clientWidth || 600)
-      const request = acquireRegion(input.pdfUrl, input.group, width * Math.max(1, window.devicePixelRatio))
-      release = request.release
       const timeout = new Promise<never>((_, reject) => {
         timeoutId = window.setTimeout(() => reject(new Error('整图预渲染超时')), FIGURE_RENDER_TIMEOUT_MS)
       })
-      void Promise.race([request.promise, timeout]).then(source => {
-        if (cancelled || !canvasRef.current) return
-        const canvas = canvasRef.current
-        canvas.width = source.width
-        canvas.height = source.height
-        const context = canvas.getContext('2d')
-        if (!context) throw new Error('无法创建复合图画布')
-        context.drawImage(source, 0, 0)
+      const mount = (source: HTMLCanvasElement): void => {
+        if (cancelled) return
+        // The first pane borrows the render surface itself. Only simultaneously
+        // mounted copies need another full-resolution backing store.
+        let canvas = source
+        if (source.parentNode) {
+          duplicate = window.document.createElement('canvas')
+          duplicate.width = source.width
+          duplicate.height = source.height
+          const context = duplicate.getContext('2d')
+          if (!context) throw new Error('无法创建复合图画布')
+          context.drawImage(source, 0, 0)
+          canvas = duplicate
+        }
+        canvas.className = 'reader-figure-snapshot-canvas'
+        canvas.setAttribute('aria-label', 'PDF 复合图')
+        slot.replaceChildren(canvas)
+        attached = canvas === source
+      }
+      const request = acquireRegion(input.pdfUrl, input.group, width * Math.max(1, window.devicePixelRatio))
+      release = request.release
+      void Promise.race([request.promise.then(mount), timeout]).then(() => {
+        if (cancelled) return
         setState({ key, status: 'ready' })
         callbacks.current.onStateChange('ready')
         callbacks.current.onRendered()
       }).catch(() => {
         if (cancelled) return
+        cancelled = true
         setState({ key, status: 'failed' })
         callbacks.current.onStateChange('failed')
         callbacks.current.onRendered()
-      }).finally(() => { window.clearTimeout(timeoutId); release?.(); release = undefined })
+      }).finally(() => {
+        window.clearTimeout(timeoutId)
+        if (!attached) { release?.(); release = undefined }
+      })
     }
     const observer = input.preRender || typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { observer?.disconnect(); start() }
     }, { root: host.closest('.markdown-scroll'), rootMargin: '320px' })
     if (observer) observer.observe(host)
     else start()
-    const canvas = canvasRef.current
     return () => {
-      cancelled = true; window.clearTimeout(timeoutId); observer?.disconnect(); release?.()
-      if (canvas && !canvas.isConnected) { canvas.width = 0; canvas.height = 0 }
+      cancelled = true; window.clearTimeout(timeoutId); observer?.disconnect()
+      slot.replaceChildren()
+      release?.()
+      if (duplicate) { duplicate.width = 0; duplicate.height = 0 }
     }
   }, [key, attempt, props.preRender])
 
@@ -96,7 +119,7 @@ export default function ReaderFigureSnapshot(props: {
     <div ref={hostRef} className="reader-figure-snapshot" data-rendered={status === 'ready'}
       data-failed={status === 'failed'} data-reader-annotation-ignore="true"
       style={status === 'ready' ? { aspectRatio: (props.group.cropBox[2] - props.group.cropBox[0]) + ' / ' + (props.group.cropBox[3] - props.group.cropBox[1]) } : undefined}>
-      <canvas ref={canvasRef} className="reader-figure-snapshot-canvas" aria-label="PDF 复合图" />
+      <div ref={canvasSlot} style={{ display: 'contents' }} />
       {status === 'failed' ? <button type="button" className="reader-figure-action" onClick={() => setAttempt(value => value + 1)}>重试整图</button> : null}
     </div>
   )
@@ -110,8 +133,7 @@ function removeEntry(key: string, entry: RegionEntry): void {
 }
 function releaseRegionPixels(entry: RegionEntry): void {
   if (!entry.canvas) return
-  entry.canvas.width = 0
-  entry.canvas.height = 0
+  clearSurface(entry.canvas)
   entry.canvas = undefined
 }
 function acquireRegion(pdfUrl: string, group: ReaderFigureGroup, pixelWidth: number): { promise: Promise<HTMLCanvasElement>; release(): void } {
@@ -125,7 +147,10 @@ function acquireRegion(pdfUrl: string, group: ReaderFigureGroup, pixelWidth: num
   } else {
     const controller = new AbortController()
     const created: RegionEntry = { controller, references: 0, bytes: 0, promise: Promise.resolve(null as unknown as HTMLCanvasElement) }
-    created.promise = renderRegion(pdfUrl, group, target, controller.signal).then(canvas => {
+    const shared = takeSurface(pdfUrl, key)
+    const render = shared ? Promise.resolve(shared)
+      : scheduleRegionRender(() => renderRegion(pdfUrl, group, target, controller.signal), controller.signal)
+    created.promise = render.then(canvas => {
       created.canvas = canvas
       if (regionCache.get(key) === created) {
         created.bytes = canvas.width * canvas.height * 4
@@ -153,7 +178,12 @@ function acquireRegion(pdfUrl: string, group: ReaderFigureGroup, pixelWidth: num
         removeEntry(key, entry)
         entry.controller.abort()
       }
-      if (entry.references === 0 && regionCache.get(key) !== entry) releaseRegionPixels(entry)
+      if (entry.references === 0 && entry.canvas && offerSurface(pdfUrl, key, entry.canvas)) {
+        // Move hot entries too. Reattaching the first panels should not evict
+        // their later siblings from the LRU before they can be claimed.
+        entry.canvas = undefined
+        removeEntry(key, entry)
+      } else if (entry.references === 0 && regionCache.get(key) !== entry) releaseRegionPixels(entry)
     }
   }
 }
@@ -162,7 +192,7 @@ type SavedCrop = { figureId: string; imagePath: string; pageIndex: number; cropB
 const savedCrops = new Map<string, { assetBaseUrl: string; crops: Promise<Map<string, SavedCrop>> }>()
 const SAVED_CROP_DOCUMENT_LIMIT = 128
 /**
- * The paper's saved whole-figure crops (figures.json). Drawing a saved PNG replaces re-rendering the
+ * The paper's saved whole-figure crops (figures.json). Decoding a saved PNG replaces re-rendering the
  * PDF region on every open; a crop whose page or box no longer matches is ignored.
  */
 export function registerSavedFigureCrops(pdfUrl: string, assetBaseUrl: string): void {
@@ -183,7 +213,7 @@ async function savedCrop(pdfUrl: string, figure: Pick<ReaderFigureGroup, 'id' | 
   const entry = savedCrops.get(pdfUrl)
   if (entry) { savedCrops.delete(pdfUrl); savedCrops.set(pdfUrl, entry) }
   const crop = entry ? (await entry.crops).get(figure.id) : undefined
-  if (!entry || !crop || crop.pageIndex !== figure.pageIndex || crop.cropBox.length !== 4 || crop.cropBox.some((value, i) => value !== figure.cropBox[i]) ||
+  if (!entry || !crop || crop.pageIndex !== figure.pageIndex || !Array.isArray(crop.cropBox) || crop.cropBox.length !== 4 || crop.cropBox.some((value, i) => value !== figure.cropBox[i]) ||
     !/^images\/figures\/[\w.-]+\.png$/u.test(crop.imagePath)) return null
   return entry.assetBaseUrl + crop.imagePath
 }
@@ -194,14 +224,21 @@ export async function hasSavedFigureCrop(pdfUrl: string, figure: Pick<ReaderFigu
 async function savedCropCanvas(pdfUrl: string, group: ReaderFigureGroup, signal: AbortSignal): Promise<HTMLCanvasElement | null> {
   const url = await savedCrop(pdfUrl, group)
   if (!url) return null
-  // Decoded off the main thread; drawing the bitmap is then a cheap copy.
+  // Transfer ownership where supported instead of retaining a second decoded surface.
   const bitmap = await createImageBitmap(await (await fetch(url, { signal })).blob())
   try {
     signal.throwIfAborted()
+    if (!bitmap.width || !bitmap.height || bitmap.width > FIGURE_MAX_EDGE ||
+      bitmap.height > FIGURE_MAX_EDGE || bitmap.width * bitmap.height > FIGURE_MAX_PIXELS) throw new Error('无效的整图尺寸')
     const canvas = window.document.createElement('canvas')
     canvas.width = bitmap.width
     canvas.height = bitmap.height
     try {
+      const target = canvas.getContext('bitmaprenderer')
+      if (target?.transferFromImageBitmap) {
+        target.transferFromImageBitmap(bitmap)
+        return canvas
+      }
       const context = canvas.getContext('2d')
       if (!context) throw new Error('无法创建复合图画布')
       context.drawImage(bitmap, 0, 0)
@@ -220,7 +257,7 @@ async function renderRegion(pdfUrl: string, group: ReaderFigureGroup, pixelWidth
   try {
     const document = await handle.promise
     signal.throwIfAborted()
-    return await scheduleRegionRender(() => renderDocumentRegion(document, group, pixelWidth, signal), signal)
+    return await renderDocumentRegion(document, group, pixelWidth, signal, 'preview')
   } finally { signal.removeEventListener('abort', release); handle.release() }
 }
 
@@ -228,7 +265,7 @@ function drainRegionRenders(): void {
   while (activeRenders < FIGURE_RENDER_CONCURRENCY && pendingRenders.length) pendingRenders.shift()!()
 }
 
-function scheduleRegionRender(render: () => Promise<HTMLCanvasElement>, signal: AbortSignal): Promise<HTMLCanvasElement> {
+function scheduleRegionRender<T>(render: () => Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return }
     const cancel = (): void => {
@@ -262,7 +299,8 @@ export async function renderDocumentRegion(
   document: PDFDocumentProxy,
   group: Pick<ReaderFigureGroup, 'pageIndex' | 'cropBox'> & Partial<Pick<ReaderFigureGroup, 'pageSize'>>,
   pixelWidth = 1200,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  purpose: 'preview' | 'export' = 'export'
 ): Promise<HTMLCanvasElement> {
   const page = await document.getPage(group.pageIndex + 1)
   signal?.throwIfAborted()
@@ -281,6 +319,7 @@ export async function renderDocumentRegion(
   canvas.height = height
   const context = canvas.getContext('2d')
   let cancel: (() => void) | undefined
+  let completed = false
   try {
     if (!context) throw new Error('无法创建复合图画布')
     const task = page.render({ canvas, canvasContext: context, viewport,
@@ -289,8 +328,12 @@ export async function renderDocumentRegion(
     signal?.addEventListener('abort', cancel, { once: true })
     await task.promise
     signal?.throwIfAborted()
+    completed = true
     return canvas
   }
   catch (error) { canvas.width = 0; canvas.height = 0; throw error }
-  finally { if (cancel) signal?.removeEventListener('abort', cancel) }
+  finally {
+    if (cancel) signal?.removeEventListener('abort', cancel)
+    releaseFigurePage(document, page, completed && purpose === 'preview')
+  }
 }

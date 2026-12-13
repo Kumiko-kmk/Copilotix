@@ -1,6 +1,7 @@
 import { rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import extract from 'extract-zip'
+import { extractParserZip, runRangePipeline } from './rangePipeline'
+import { checkpointPageCount, pageRanges } from '../core/pageRanges'
 import PQueue from 'p-queue'
 import type {
   BatchJobRunner,
@@ -52,6 +53,11 @@ export interface ParseJobRunnerOptions {
   concurrency?: Partial<ParsePipelineConcurrency>
 }
 
+interface RunInput {
+  signal: AbortSignal
+  updateProgress(jobId: string, progress: number, checkpoint: JobCheckpoint): Promise<Job>
+}
+
 interface LoadedJob {
   job: Job
   task: CopilotixTask
@@ -97,6 +103,7 @@ export class ParseJobRunner implements BatchJobRunner {
   }): Promise<readonly JobBatchResult[]> {
     if (input.jobs.length === 0) return []
     const loaded = await Promise.all(input.jobs.map(async (job): Promise<LoadedJob | JobBatchResult> => {
+      if (!/^[a-z0-9-]{1,128}$/iu.test(job.id)) return failure(job, new RunnerError('无效的解析作业标识', 'PARSER_JOB_INVALID', false))
       const task = await this.options.repository.getTask(job.documentId)
       return task ? { job, task } : failure(job, new RunnerError('文档不存在', 'DOCUMENT_NOT_FOUND', false))
     }))
@@ -116,7 +123,9 @@ export class ParseJobRunner implements BatchJobRunner {
     try {
       // Fresh uploads and resumed polls are independent; run them together.
       const [created, resumed] = await Promise.all([
-        fresh.length > 0 ? this.processFresh(fresh, settings, token, input) : [],
+        fresh.length === 1 && input.jobs.length === 1 && this.options.compute.parserRangeCount && this.options.parserClient.createRangeBatch
+          ? this.processSingle(fresh[0]!, settings, token, input)
+          : fresh.length > 0 ? this.processFresh(fresh, settings, token, input) : [],
         Promise.all(resumable.map((loadedJob) => this.resumeOne(loadedJob, settings, token, input)))
       ])
       return results.concat(created, resumed)
@@ -126,11 +135,43 @@ export class ParseJobRunner implements BatchJobRunner {
     }
   }
 
+  private async processSingle(item: LoadedJob, settings: AppSettings, token: string, input: RunInput,
+    resume?: { pages: number; batch: string }): Promise<JobBatchResult[]> {
+    const { task, job } = item
+    const { compute, parserClient } = this.options
+    try {
+      if (!resume && (job.checkpoint.parallelParsing !== true || job.checkpoint.rangeFallback)) {
+        return this.processFresh([item], settings, token, input)
+      }
+      const pages = resume?.pages ?? await compute.parserRangeCount?.(task.id, input.signal).catch(() => 0) ?? 0
+      input.signal.throwIfAborted()
+      if (!resume && !pageRanges(pages).length) return this.processFresh([item], settings, token, input)
+      const result = await runRangePipeline({
+        task, job, pages, token, signal: input.signal, batch: resume?.batch, client: parserClient, compute,
+        root: this.options.pathPolicy.resolveChild(task.outputDir, '.parsed.partial-' + job.id),
+        upload: this.uploadQueue, download: this.downloadQueue, extract: this.extractQueue,
+        update: (progress, checkpoint) => input.updateProgress(job.id, progress, checkpoint),
+        publish: (folder, checkpoint) => this.publish(job, task, folder, settings, input, checkpoint)
+      })
+      if (result) return [{ jobId: job.id, result }]
+      input.signal.throwIfAborted()
+      this.logger.info('parse.range-fallback', { taskId: task.id, jobId: job.id, pages })
+      const checkpoint = checkpointFor(job, 'uploading', {
+        remoteBatchId: null, remoteDataId: null, remoteResultUrl: null, rangeFallback: true
+      })
+      await input.updateProgress(job.id, 0, checkpoint)
+      return this.processFresh([{ task, job: { ...job, checkpoint } }], settings, token, input)
+    } catch (error) {
+      await this.invalidateParserCredential(error)
+      return [failure(job, toRunnerError(error, 'PARSER_RANGE_FAILED', [token]))]
+    }
+  }
+
   private async processFresh(
     loaded: LoadedJob[],
     settings: AppSettings,
     token: string,
-    input: { signal: AbortSignal; updateProgress: (jobId: string, progress: number, checkpoint: JobCheckpoint) => Promise<Job> }
+    input: RunInput
   ): Promise<JobBatchResult[]> {
     let submission: BatchSubmission
     try {
@@ -235,12 +276,17 @@ export class ParseJobRunner implements BatchJobRunner {
     loaded: LoadedJob,
     settings: AppSettings,
     token: string,
-    input: { signal: AbortSignal; updateProgress: (jobId: string, progress: number, checkpoint: JobCheckpoint) => Promise<Job> }
+    input: RunInput
   ): Promise<JobBatchResult> {
     const { job, task } = loaded
     const remoteBatchId = stringValue(job.checkpoint.remoteBatchId)
     const remoteDataId = stringValue(job.checkpoint.remoteDataId)
     if (!remoteBatchId || !remoteDataId) return failure(job, new RunnerError('远程 checkpoint 无效', 'PARSER_CHECKPOINT_INVALID', false))
+    if (remoteDataId.startsWith('ranges-')) {
+      const pages = checkpointPageCount(remoteDataId)
+      const results = await this.processSingle(loaded, settings, token, input, { pages: pages ?? 0, batch: remoteBatchId })
+      return results[0] ?? failure(job, new RunnerError('解析恢复失败', 'PARSER_RESUME_FAILED', false))
+    }
     try {
       const initial = await this.options.parserClient.getBatchResult(remoteBatchId, token, input.signal)
       const entry = initial.entries.find((item) => item.dataId === remoteDataId)
@@ -291,14 +337,14 @@ export class ParseJobRunner implements BatchJobRunner {
     originalTask: CopilotixTask,
     resultUrl: string,
     settings: AppSettings,
-    input: { signal: AbortSignal; updateProgress: (jobId: string, progress: number, checkpoint: JobCheckpoint) => Promise<Job> },
+    input: RunInput,
     remoteBatchId?: string,
     remoteDataId?: string
   ): Promise<JobRunnerResult> {
     const checkpoint = checkpointFor(job, 'downloading', {
       remoteBatchId: remoteBatchId ?? stringValue(job.checkpoint.remoteBatchId),
       remoteDataId: remoteDataId ?? stringValue(job.checkpoint.remoteDataId),
-      remoteResultUrl: resultUrl
+      remoteResultUrl: null
     })
     await input.updateProgress(job.id, 42, checkpoint)
     const zipPath = join(originalTask.outputDir, '.copilotix-result.zip')
@@ -313,36 +359,33 @@ export class ParseJobRunner implements BatchJobRunner {
       }, { signal: input.signal })
       await this.extractQueue.add(async () => {
         await rm(extractedDir, { recursive: true, force: true })
-        await extract(zipPath, { dir: extractedDir })
+        await extractParserZip(zipPath, extractedDir, input.signal)
       }, { signal: input.signal })
-      const normalized = await this.normalizeQueue.add(
-        () => this.options.compute.normalizeParserOutput(originalTask, extractedDir, job.id),
-        { signal: input.signal }
-      )
-      if (!normalized) throw new Error('Parser normalization queue returned no result')
-      if (!input.signal.aborted) this.options.onTextReady?.(originalTask.id)
-      // A title taken from PDF metadata at import is provisional; a user-chosen one is kept.
-      const provisionalTitle = job.checkpoint.titleSource === 'pdf-metadata' ? stringValue(job.checkpoint.provisionalTitle) : null
-      if (normalized.displayTitle && (originalTask.title === null || (provisionalTitle !== null && originalTask.title === provisionalTitle))) {
-        await this.options.repository.updateDocumentMetadata(originalTask.id, { displayTitle: normalized.displayTitle })
-      }
-      await this.options.usageAnalytics?.recordDocumentPages(originalTask.id, originalTask.createdAt, normalized.pageCount)
-      this.logger.info('result.normalized', { taskId: originalTask.id, jobId: job.id })
+      return await this.publish(job, originalTask, extractedDir, settings, input, checkpoint)
     } finally {
       await rm(zipPath, { force: true }).catch(() => undefined)
       await rm(partialZipPath, { force: true }).catch(() => undefined)
       await rm(extractedDir, { recursive: true, force: true }).catch(() => undefined)
     }
+  }
 
-    const translate = await this.ensureTranslateJob(job, originalTask, settings)
-    const finalCheckpoint = {
-      ...checkpoint,
-      stage: 'parsed',
-      remoteBatchId: remoteBatchId ?? stringValue(job.checkpoint.remoteBatchId),
-      remoteDataId: remoteDataId ?? stringValue(job.checkpoint.remoteDataId),
-      remoteResultUrl: resultUrl,
-      translateJobId: translate.id
+  private async publish(job: Job, originalTask: CopilotixTask, extractedDir: string, settings: AppSettings,
+    input: RunInput, checkpoint: JobCheckpoint): Promise<JobRunnerResult> {
+    const normalized = await this.normalizeQueue.add(
+      () => this.options.compute.normalizeParserOutput(originalTask, extractedDir, job.id),
+      { signal: input.signal }
+    )
+    if (!normalized) throw new Error('Parser normalization queue returned no result')
+    if (!input.signal.aborted) this.options.onTextReady?.(originalTask.id)
+    // A title taken from PDF metadata at import is provisional; a user-chosen one is kept.
+    const provisionalTitle = job.checkpoint.titleSource === 'pdf-metadata' ? stringValue(job.checkpoint.provisionalTitle) : null
+    if (normalized.displayTitle && (originalTask.title === null || (provisionalTitle !== null && originalTask.title === provisionalTitle))) {
+      await this.options.repository.updateDocumentMetadata(originalTask.id, { displayTitle: normalized.displayTitle })
     }
+    await this.options.usageAnalytics?.recordDocumentPages(originalTask.id, originalTask.createdAt, normalized.pageCount)
+    this.logger.info('result.normalized', { taskId: originalTask.id, jobId: job.id })
+    const translate = await this.ensureTranslateJob(job, originalTask, settings)
+    const finalCheckpoint = { ...checkpoint, stage: 'parsed', translateJobId: translate.id }
     return { status: 'succeeded', progress: 100, checkpoint: finalCheckpoint, detail: { translateJobId: translate.id } }
   }
 
@@ -377,7 +420,7 @@ export class ParseJobRunner implements BatchJobRunner {
       const next = previous.then(() => current.reporter.report(progress, checkpointFor(current.job, entry.state === 'done' ? 'result-ready' : 'polling', {
         remoteBatchId: batchId,
         remoteDataId: entry.dataId,
-        remoteResultUrl: entry.fullZipUrl
+        remoteResultUrl: null
       })))
       tails.set(current.job.id, next.then(() => undefined).catch(() => undefined))
     }

@@ -1,3 +1,4 @@
+import type { Nodes, Root, RootContent } from 'mdast'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
@@ -18,12 +19,12 @@ const processor = unified()
  * is intentionally exported as a small AST boundary instead of duplicating a
  * Markdown parser in the Utility process.
  */
-export function parseMarkdownAst(markdown: string): any {
+export function parseMarkdownAst(markdown: string): Root {
   return processor.parse(markdown)
 }
 
-export function stringifyMarkdownAst(node: any): string {
-  return String(processor.stringify({ type: 'root', children: [node] } as any)).trimEnd()
+export function stringifyMarkdownAst(node: RootContent): string {
+  return String(processor.stringify({ type: 'root', children: [node] })).trimEnd()
 }
 
 export interface AlignedMarkdownBlock {
@@ -196,10 +197,10 @@ function findAnchor(source: string, target: string, cursor: number, fromEnd: boo
 }
 
 function parseMarkdownBlocks(markdown: string): ParsedMarkdownBlock[] {
-  const root = processor.parse(markdown) as any
+  const root = parseMarkdownAst(markdown)
   resolveMarkdownReferences(root)
-  return (root.children ?? []).map((node: any) => ({
-    markdown: String(processor.stringify({ type: 'root', children: [node] } as any)).trimEnd(),
+  return root.children.map((node) => ({
+    markdown: stringifyMarkdownAst(node),
     text: extractVisibleText(node),
     containsMedia: containsNodeType(node, new Set(['image', 'imageReference'])),
     containsTable: containsNodeType(node, new Set(['table'])),
@@ -207,27 +208,27 @@ function parseMarkdownBlocks(markdown: string): ParsedMarkdownBlock[] {
   }))
 }
 
-function extractMediaSources(node: any): string[] {
+function extractMediaSources(node: Nodes): string[] {
   if (!node || typeof node !== 'object') return []
   const own = node.type === 'image' && typeof node.url === 'string' ? [node.url] : []
-  if (!Array.isArray(node.children)) return own
+  if (!('children' in node)) return own
   return [...own, ...node.children.flatMap(extractMediaSources)]
 }
 
-function extractVisibleText(node: any): string {
+function extractVisibleText(node: Nodes): string {
   if (!node || typeof node !== 'object') return ''
-  if (typeof node.value === 'string' && ['text', 'inlineCode', 'code', 'math', 'inlineMath', 'html'].includes(node.type)) {
+  if ('value' in node && ['text', 'inlineCode', 'code', 'math', 'inlineMath', 'html'].includes(node.type)) {
     return node.type === 'html' ? node.value.replace(/<[^>]*>/g, ' ') : node.value
   }
   if (node.type === 'image' || node.type === 'imageReference') return typeof node.alt === 'string' ? node.alt : ''
-  if (!Array.isArray(node.children)) return ''
+  if (!('children' in node)) return ''
   return node.children.map(extractVisibleText).filter(Boolean).join(' ')
 }
 
-function containsNodeType(node: any, types: Set<string>): boolean {
+function containsNodeType(node: Nodes, types: Set<string>): boolean {
   if (!node || typeof node !== 'object') return false
   if (types.has(node.type)) return true
-  return Array.isArray(node.children) && node.children.some((child: any) => containsNodeType(child, types))
+  return 'children' in node && node.children.some((child) => containsNodeType(child, types))
 }
 
 function canonicalText(value: string): string {

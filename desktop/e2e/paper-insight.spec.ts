@@ -2,7 +2,7 @@ import { briefGeneration } from '../tests/fixtures/paperBrief'
 import { expect, test } from '@playwright/test'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { closeCredentialTest, createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
 import { backgroundPoints } from '../src/features/insight/core/paperBrief/background'
 
 test('archive insight uses validated settings, provider HTTP and durable local storage', async ({}, testInfo) => {
@@ -124,5 +124,5 @@ test('archive insight uses validated settings, provider HTTP and durable local s
     // Automatic briefs are always on: no switch is offered.
     await expect(window.getByRole('checkbox', { name: '翻译完成后自动生成 AI 解读' })).toHaveCount(0)
     expect((await window.evaluate(() => window.copilotix.getSettings())).autoGeneratePaperInsight).toBe(true)
-  } finally { await app?.close(); await workspace.cleanup() }
+  } finally { await closeCredentialTest(app, workspace) }
 })

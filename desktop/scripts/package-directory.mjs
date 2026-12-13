@@ -214,7 +214,7 @@ export function installInstructions(setupName, lite = false) {
   const firstUse = lite ? '首次使用在“设置”中配置解析和翻译服务' : '首次使用按应用内引导配置文库和翻译服务'
   const library = lite ? '论文数据' : '文库'
   const independence = lite ? `${name} 与完整版 Copilotix 各自安装，资料和密钥互不共用；可用“设置 → 文件存储”导入完整版导出的数据。\r\n` : ''
-  return `﻿${name} 安装说明\r\n\r\n1. 解压整个压缩包。双击 ${setupName}，按向导选择安装位置。\r\n2. 安装完成后，从桌面打开 ${name}；${firstUse}。\r\n3. 卸载时双击本目录的 uninstall.exe，也可使用 Windows 已安装应用中的卸载入口。\r\n\r\n安装位置存放程序；${library}位置在“设置 → 文件存储”中选择。\r\n${independence}升级或卸载前，请在系统托盘选择“退出”，等待后台任务结束。\r\n默认卸载保留资料；可在卸载向导选择同步清除${library}、设置与凭证，并确认清理位置。\r\n完整程序已压缩在 Setup 内，安装后即可运行。advanced 仅为校验资料，不需打开。\r\n卸载会移除已安装程序；下载并解压的本目录可在不用时自行删除。\r\n`
+  return `\uFEFF${name} 安装说明\r\n\r\n1. 解压整个压缩包。双击 ${setupName}，按向导选择安装位置。\r\n2. 安装完成后，从桌面打开 ${name}；${firstUse}。\r\n3. 卸载时双击本目录的 uninstall.exe，也可使用 Windows 已安装应用中的卸载入口。\r\n\r\n安装位置存放程序；${library}位置在“设置 → 文件存储”中选择。\r\n${independence}升级或卸载前，请在系统托盘选择“退出”，等待后台任务结束。\r\n默认卸载保留资料；可在卸载向导选择同步清除${library}、设置与凭证，并确认清理位置。\r\n完整程序已压缩在 Setup 内，安装后即可运行。advanced 仅为校验资料，不需打开。\r\n卸载会移除已安装程序；下载并解压的本目录可在不用时自行删除。\r\n`
 }
 
 export function assertWindowsX64(platform = process.platform, architecture = process.arch) {
@@ -441,7 +441,9 @@ export async function assertReleaseMetadata(layout, releaseName, executableName,
     manifest?.runtime?.authenticodeSignerSubject !== (signerSubject ?? undefined) ||
     manifest?.transport?.file !== `${releaseName}.zip` || manifest?.transport?.sha256 !== hashes.zip ||
     manifest?.transport?.rootDirectory !== releaseName) throw new Error('Release manifest hash or entry point verification failed')
-  const { artifactDirectory: _artifactDirectory, runtimeArtifactDirectory: _runtimeArtifactDirectory, ...payload } = manifest
+  const payload = structuredClone(manifest)
+  delete payload.artifactDirectory
+  delete payload.runtimeArtifactDirectory
   delete payload.transport.sha256
   if (JSON.stringify(payload) !== JSON.stringify(bundle)) throw new Error('Bundle manifest must match release payload without a circular ZIP hash')
   if (await readFile(layout.checksumsPath, 'utf8') !== payloadChecksums(layout, hashes)) throw new Error('Release SHA256SUMS verification failed')

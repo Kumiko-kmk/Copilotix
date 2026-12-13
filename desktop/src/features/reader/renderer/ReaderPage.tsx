@@ -260,7 +260,7 @@ export default function ReaderPage(props: { documentId: string; enterFromLibrary
         const group = subject.figures[0]
         // Choosing what the figure shows by default clears the stored choice.
         const next = group.status === 'complete' ? 'parsed' : 'pdf'
-        void setFigureDisplayChoice(props.documentId, group.id, next === automaticFigureDisplay(group.display!.automatic) ? null : next).catch(() => messageApi.error({ key: 'reader-edit', content: '显示方式保存失败' }))
+        void setFigureDisplayChoice(props.documentId, group.id, next === automaticFigureDisplay(group.display!.automatic, group.preferParsed) ? null : next).catch(() => messageApi.error({ key: 'reader-edit', content: '显示方式保存失败' }))
       } else if (key === 'figure-pdf' && subject.figures[0]) {
         const group = subject.figures[0]
         const mappingId = group.captionMappingId || group.mappingIds[0]

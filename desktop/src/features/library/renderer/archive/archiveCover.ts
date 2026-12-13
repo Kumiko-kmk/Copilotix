@@ -49,9 +49,8 @@ export async function renderArchiveCover(paper: ArchivePaper, data: DocumentDeta
     import('@features/document/core'), import('@features/reader/renderer')
   ])
   signal.throwIfAborted()
-  // Every hint counts, whatever its status: the crop pipeline exports only complete groups, so a
-  // paper whose hints are all ambiguous/unsupported never gets a manifest and stays unopenable
-  // rather than passing as a single page with its figures missing.
+  // Every hint counts. A paper with only ambiguous groups cannot generate
+  // new crops, so it needs a verified, readable spread from a previous import.
   const geometries = data.base?.figures ?? buildReaderFigureGeometries(data.mappings, data.layoutJson)
   // Only the PDF renderer owns its temporary page canvas. It is cleared even when crop work fails.
   const page = await firstPageRenderer(data.summary.sourceHash)(data.pdfUrl)
@@ -62,8 +61,35 @@ export async function renderArchiveCover(paper: ArchivePaper, data: DocumentDeta
     let source = initialSource ?? await readArchiveCoverSource(paper, signal, data)
     const rank = (value: ArchiveCoverSource) => rankSpreadFigures(value.figures,
       new Map(value.figures.flatMap(figure => figure.displayWeight === undefined ? [] : [[figure.figureId, figure.displayWeight] as const])))
-    let ranked = rank(source)
-    if (!ranked.length && (!geometries.length || source.hasManifest && source.figures.length > 0)) {
+    const complete = geometries.filter(group => group.status === 'complete')
+    const matchesGeometry = (current: ArchiveCoverSource): boolean => {
+      if (!current.hasManifest || !current.figures.length) return false
+      if (!complete.length) {
+        // Older parsers sometimes had a reliable crop even though the current
+        // layout lacks a caption. Require the saved rectangles to account for
+        // every visual on its own page. They must still decode as a spread.
+        const covers = (group: typeof geometries[number], figure: ArchiveCoverSource['figures'][number]) => {
+          const [x, y, right, bottom] = figure.cropBox
+          if (figure.pageIndex !== group.pageIndex || x < 0 || y < 0 ||
+            right > group.pageSize[0] || bottom > group.pageSize[1]) return false
+          const assets = group.members.filter(member => member.kind === 'asset')
+          return assets.length > 0 && assets.every(({ bbox }) =>
+            x <= bbox[0] && y <= bbox[1] && right >= bbox[2] && bottom >= bbox[3])
+        }
+        return geometries.length > 0 && rank(current).length > 0 &&
+          geometries.every(group => current.figures.some(figure => covers(group, figure))) &&
+          current.figures.every(figure => geometries.some(group => covers(group, figure)))
+      }
+      const byId = new Map(current.figures.map(figure => [figure.figureId, figure]))
+      return complete.length === current.figures.length && complete.every(group => {
+        const figure = byId.get(group.id)
+        return figure && figure.pageIndex === group.pageIndex && group.cropBox.every((value, i) => value === figure.cropBox[i])
+      })
+    }
+    // An interrupted import can leave a syntactically valid partial manifest.
+    // A new grouping algorithm can also invalidate one of its crop rectangles.
+    let ranked = matchesGeometry(source) ? rank(source) : []
+    if (!ranked.length && (!geometries.length || matchesGeometry(source))) {
       final = page.canvas
       return { canvas: final, kind: 'single', fingerprint: source.fingerprint }
     }
@@ -71,12 +97,12 @@ export async function renderArchiveCover(paper: ArchivePaper, data: DocumentDeta
     let figures = source.hasManifest && ranked.length ? await loadSpreadImages(ranked, data.assetBaseUrl, page.canvas) : []
     if (!figures.length) {
       const { ensureFigureArtifacts } = await loadFigureArtifacts()
-      const crops = await ensureFigureArtifacts(paper.id, data.pdfUrl, geometries, signal)
+      const crops = await ensureFigureArtifacts(paper.id, data.pdfUrl, geometries, signal, undefined, undefined, source.hasManifest)
       signal.throwIfAborted()
       if (crops.failed) throw new Error('封面整图尚未准备完整')
       // Materialising figures can change the descriptor: store the actual final fingerprint.
       source = await readArchiveCoverSource(paper, signal, data)
-      if (geometries.length && (!source.hasManifest || !source.figures.length)) throw new Error('封面整图清单尚未准备完整')
+      if (geometries.length && !matchesGeometry(source)) throw new Error('封面整图清单尚未准备完整')
       ranked = rank(source)
       if (!ranked.length) {
         final = page.canvas

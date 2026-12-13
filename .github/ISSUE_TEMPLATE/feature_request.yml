@@ -1,0 +1,22 @@
+name: 功能建议 · Feature request
+description: 说明希望改善的阅读或整理流程 · Suggest an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: 使用场景与困难 · Workflow and problem
+      description: 可注明系统、版本和当前操作方式。请勿粘贴密钥或未公开论文。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期望结果 · Desired outcome
+      description: 举一个具体例子说明如何判断改进有效。
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 需要保留的行为 · Constraints or alternatives

@@ -180,7 +180,7 @@ export default function ReaderChatPanel(props: {
           <div className="paper-chat-turns markdown-body" role="log" aria-label="问答记录">
             {chat.turns.map((turn, index) => (
               <ChatTurn
-                key={turn.id ?? `${turn.createdAt ?? index}:${turn.question}`}
+                key={`${turn.createdAt ?? index}:${turn.id ?? turn.question}`}
                 turn={turn}
                 deleteDisabled={chat.busy || chat.loadingOlder}
                 onDelete={() => chat.deleteTurn(turn)}

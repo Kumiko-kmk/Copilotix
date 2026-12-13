@@ -1,6 +1,11 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import PQueue from 'p-queue'
 import { defaultConnections, type ConnectionHealth, type ModelConnection, type ModelProvider, type ModelRequest, type ModelResult, type ModelUsage } from '../contract/models'
+
+export class CompletionHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number, readonly hasRetryAfter = retryAfterMs !== undefined) { super(message) }
+}
 
 export class ModelConnectionUnavailable extends Error {
   readonly code = 'MODEL_CONNECTION_UNAVAILABLE'
@@ -9,10 +14,15 @@ export class ModelConnectionUnavailable extends Error {
     super(reason === 'credentials' ? '模型凭据已失效，请重新验证' : '模型连接暂不可用，已跳过本次请求')
   }
 }
+interface Budget {
+  interactive: PQueue
+  background: PQueue
+  reducedUntil: number
+}
 interface Entry extends ConnectionHealth { config: string; probe?: Promise<void>; release?: () => void }
 type Failure = 'credentials' | 'transient' | 'request' | 'cancelled'
 
-/** One application-wide budget and circuit per connection. No retry timers or probe traffic. */
+/** One application-wide budget and circuit per connection. No probe traffic or job-level retries. */
 export class ModelRuntime {
   private usageObserver?: (result: Omit<ModelResult<unknown>, 'value'> & { purpose: ModelRequest['purpose'] }) => void | Promise<void>
   onUsage(observer: NonNullable<ModelRuntime['usageObserver']>): void { this.usageObserver = observer }
@@ -20,7 +30,7 @@ export class ModelRuntime {
   /** Called once when a connection's credentials are rejected, so settings can persist that key's state. */
   onCredentialRejected(observer: (connectionId: string) => void | Promise<void>): void { this.rejectedObserver = observer }
   private readonly entries = new Map<string, Entry>()
-  private readonly queues = new Map<string, { interactive: PQueue; background: PQueue }>()
+  private readonly queues = new Map<string, Budget>()
   constructor(private readonly now: () => number = Date.now) {}
 
   reset(connectionId: string): void {
@@ -29,14 +39,34 @@ export class ModelRuntime {
     old?.release?.()
   }
   clear(): void { for (const id of this.entries.keys()) this.reset(id) }
-  async execute<T>(request: ModelRequest, operation: (connection: ModelConnection) => Promise<{ value: T; usage: ModelUsage | null }>): Promise<ModelResult<T>> {
+  async execute<T>(request: ModelRequest, operation: (connection: ModelConnection, accepted: () => void) => Promise<{ value: T; usage: ModelUsage | null }>): Promise<ModelResult<T>> {
     let failure: unknown = new ModelConnectionUnavailable('', 0, 'unconfigured')
     const seen = new Set<string>()
     for (const connection of request.candidates) {
       if (seen.has(connection.connectionId)) continue
       seen.add(connection.connectionId)
       try {
-        const result = await this.run(connection, request.lane, request.signal, () => operation(connection))
+        const result = await this.run(connection, request.lane, request.signal, async accepted => {
+          const entry = this.entries.get(connection.connectionId)!
+          const budget = this.queues.get(connection.quotaGroup)!
+          try {
+            return await operation(connection, accepted)
+          } catch (error) {
+            // Only an explicit, unanswered gateway timeout on a healthy single-key
+            // translation may use one recovery slot per provider per 30 seconds.
+            // Never replay streams, partial answers, rate limits or a transport abort.
+            if (!(error instanceof CompletionHttpError) || error.status !== 522 || error.hasRetryAfter ||
+              'partialOutput' in error || request.purpose !== 'translation' || request.lane !== 'background' ||
+              connection.provider !== 'deepseek' || request.candidates.length !== 1 || entry.status !== 'healthy' ||
+              this.entries.get(connection.connectionId) !== entry || budget.reducedUntil > this.now()) throw error
+            request.signal.throwIfAborted()
+            this.reduceBurst(budget)
+            await delay(350, undefined, { signal: request.signal })
+            request.signal.throwIfAborted()
+            if (this.entries.get(connection.connectionId) !== entry || entry.status !== 'healthy') throw error
+            return operation(connection, accepted)
+          }
+        })
         const metadata = { provider: connection.provider, connectionId: connection.connectionId, model: request.model, completion: 'completed' as const, usage: result.usage }
         if (result.usage) await Promise.resolve().then(() => this.usageObserver?.({ ...metadata, purpose: request.purpose })).catch(() => undefined)
         return { ...result, ...metadata }
@@ -47,6 +77,10 @@ export class ModelRuntime {
       }
     }
     throw failure
+  }
+  private reduceBurst(budget: Budget): void {
+    budget.reducedUntil = this.now() + 30_000
+    budget.background.concurrency = 15
   }
   health(connectionId: string): ConnectionHealth {
     const e = this.entries.get(connectionId)
@@ -68,7 +102,7 @@ export class ModelRuntime {
       throw new ModelConnectionUnavailable(connection.connectionId, e.nextAllowedAt, e.reason ?? 'disabled')
     }
   }
-  async run<T>(connection: ModelConnection, lane: 'interactive' | 'background', signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+  async run<T>(connection: ModelConnection, lane: 'interactive' | 'background', signal: AbortSignal, operation: (accepted: () => void) => Promise<T>): Promise<T> {
     signal.throwIfAborted()
     const e = this.entry(connection)
     this.check(connection, e)
@@ -82,9 +116,25 @@ export class ModelRuntime {
       e.status = 'probing'
       e.probe = new Promise<void>(resolve => { e.release = resolve })
     }
+    // A stream can authenticate long before its final token. Only its own first
+    // content can release the probe. Keep the queue slot until the stream ends.
+    const probe = probing ? e.probe : undefined
+    const ownsProbe = (): boolean => !!probe && e.probe === probe
+    const releaseProbe = (): void => {
+      if (!ownsProbe()) return
+      if (e.status === 'probing') e.status = 'unknown'
+      const release = e.release
+      e.probe = undefined; e.release = undefined
+      release?.()
+    }
+    const accepted = (): void => {
+      if (!ownsProbe() || signal.aborted || this.entries.get(connection.connectionId) !== e || e.status !== 'probing') return
+      e.status = 'healthy'
+      releaseProbe()
+    }
     let budget = this.queues.get(connection.quotaGroup)
     if (!budget) {
-      budget = { interactive: new PQueue({ concurrency: 1 }), background: new PQueue({ concurrency: connection.provider === 'codex' ? 8 : 15 }) }
+      budget = { interactive: new PQueue({ concurrency: 1 }), background: new PQueue({ concurrency: connection.provider === 'codex' ? 8 : 15 }), reducedUntil: 0 }
       this.queues.set(connection.quotaGroup, budget)
     }
     try {
@@ -93,13 +143,20 @@ export class ModelRuntime {
         this.check(connection, e)
         if (this.entries.get(connection.connectionId) !== e) throw new ModelConnectionUnavailable(connection.connectionId, 0, 'configuration-changed')
         try {
-          const value = await operation()
+          const value = await operation(accepted)
           // Another in-flight failure must not be undone by a late successful response.
-          if (e.status === 'probing' || e.status === 'healthy') Object.assign(e, { status: 'healthy', failures: 0, nextAllowedAt: 0, reason: undefined })
+          if ((ownsProbe() && e.status === 'probing') || e.status === 'healthy') Object.assign(e, { status: 'healthy', failures: 0, nextAllowedAt: 0, reason: undefined })
+          // Increase the shared DeepSeek budget only as requests actually finish.
+          // Interactive work has an independent slot. Additional keys add no capacity.
+          if (connection.provider === 'deepseek' && lane === 'background' && this.entries.get(connection.connectionId) === e &&
+            e.status === 'healthy' && budget.reducedUntil <= this.now() && budget.background.concurrency < 32) {
+            budget.background.concurrency++
+          }
           return value
         } catch (error) {
           if (this.entries.get(connection.connectionId) === e) {
             const kind = classifyModelFailure(error, signal)
+            if (connection.provider === 'deepseek' && kind === 'transient') this.reduceBurst(budget)
             if (kind === 'credentials') {
               const first = e.status !== 'invalid'
               Object.assign(e, { status: 'invalid', reason: 'credentials', nextAllowedAt: 0 })
@@ -110,18 +167,13 @@ export class ModelRuntime {
               const retryAfter = numericField(error, 'retryAfterMs')
               const delay = Math.max(Math.min(300_000, 30_000 * 2 ** Math.min(e.failures - 1, 4)), retryAfter ?? 0)
               Object.assign(e, { status: 'cooldown', reason: 'connection', nextAllowedAt: this.now() + delay })
-            } else if (probing && e.status === 'probing') e.status = kind === 'cancelled' ? 'unknown' : 'healthy'
+            } else if (ownsProbe() && e.status === 'probing') e.status = kind === 'cancelled' ? 'unknown' : 'healthy'
           }
           throw error
         }
       }, { signal }) as T
     } finally {
-      if (probing) {
-        if (e.status === 'probing') e.status = 'unknown'
-        const release = e.release
-        e.probe = undefined; e.release = undefined
-        release?.()
-      }
+      releaseProbe()
     }
   }
 }

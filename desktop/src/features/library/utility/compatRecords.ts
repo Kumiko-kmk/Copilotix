@@ -185,6 +185,7 @@ export function projectTaskStatus(job: CompatJobRow): TaskStatus {
 export function checkpointForTask(task: CopilotixTask): Record<string, unknown> {
   return {
     phase: task.status,
+    ...(task.parallelParsing === true ? { parallelParsing: true } : {}),
     remoteBatchId: task.remoteBatchId,
     remoteDataId: task.remoteDataId,
     remoteResultUrl: task.remoteResultUrl,

@@ -9,23 +9,50 @@ interface PdfCallbacks {
   onPassword?(): void
 }
 interface CacheEntry {
-  task: PDFDocumentLoadingTask
+  close(): void
   promise: Promise<PDFDocumentProxy>
   references: number
   callbacks: Set<PdfCallbacks>
 }
 
 const entries = new Map<string, CacheEntry>()
-/**
- * One long-lived worker parses every document. Without it each document started its own worker and
- * recompiled the pdf.js module, which dominated CPU when browsing papers in the archive. A worker
- * passed in is never destroyed with a document (unlike a shared GlobalWorkerOptions.workerPort).
- */
+// Share parsing and compiled worker code during browsing. After the last
+// document AND any import previews have shut down, reclaim fonts, images and
+// parser heaps. A new lease during the grace period cancels termination.
+const WORKER_IDLE_MS = 1_200
 let sharedWorker: pdfjs.PDFWorker | null = null
-export function pdfWorker(): pdfjs.PDFWorker {
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+let users = 0
+
+export function openPdfTask(options: { data: Uint8Array; stopAtErrors: boolean } |
+  { url: string; rangeChunkSize: number; canvasMaxAreaInBytes: number }): { task: PDFDocumentLoadingTask; close(): void } {
+  if (idleTimer) clearTimeout(idleTimer)
   if (!sharedWorker || sharedWorker.destroyed) sharedWorker = new pdfjs.PDFWorker()
-  return sharedWorker
+  users++
+  const worker = sharedWorker
+  const release = (): void => {
+    if (--users || worker !== sharedWorker) return
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined
+      if (users || worker !== sharedWorker) return
+      sharedWorker = null
+      if (!worker.destroyed) worker.destroy()
+    }, WORKER_IDLE_MS)
+  }
+  try {
+    const task = pdfjs.getDocument({ ...options, worker })
+    let closed = false
+    return { task, close() {
+      if (closed) return
+      closed = true
+      void Promise.resolve().then(() => task.destroy()).then(release, release)
+    } }
+  } catch (error) {
+    release()
+    throw error
+  }
 }
+
 const PDF_RANGE_CHUNK_SIZE = 128 * 1024
 const PDF_IMAGE_CANVAS_MAX_BYTES = 32 * 1024 * 1024
 
@@ -37,20 +64,23 @@ export interface PdfDocumentHandle {
 export function acquirePdfDocument(url: string, callbacks: PdfCallbacks = {}): PdfDocumentHandle {
   let entry = entries.get(url)
   if (!entry) {
-    const task = pdfjs.getDocument({
+    const { task, close } = openPdfTask({
       url,
-      worker: pdfWorker(),
       rangeChunkSize: PDF_RANGE_CHUNK_SIZE,
       canvasMaxAreaInBytes: PDF_IMAGE_CANVAS_MAX_BYTES
     })
-    entry = { task, promise: task.promise, references: 0, callbacks: new Set() }
+    entry = { close, promise: task.promise, references: 0, callbacks: new Set() }
     const stableEntry = entry
     task.onProgress = (progress) => stableEntry.callbacks.forEach((listener) => listener.onProgress?.(progress))
     task.onPassword = () => {
       stableEntry.callbacks.forEach((listener) => listener.onPassword?.())
-      void task.destroy()
+      close()
     }
     entries.set(url, entry)
+    void task.promise.catch(() => {
+      if (entries.get(url) === stableEntry) entries.delete(url)
+      close()
+    })
   }
   entry.references += 1
   entry.callbacks.add(callbacks)
@@ -61,12 +91,12 @@ export function acquirePdfDocument(url: string, callbacks: PdfCallbacks = {}): P
       if (released) return
       released = true
       const current = entries.get(url)
-      if (!current) return
+      if (!current || current !== entry) return
       current.callbacks.delete(callbacks)
       current.references -= 1
       if (current.references <= 0) {
         entries.delete(url)
-        void current.task.destroy()
+        current.close()
       }
     }
   }

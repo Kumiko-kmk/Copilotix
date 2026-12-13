@@ -430,6 +430,9 @@ export function startCipherField(
       if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame)
       stopRequests()
       observer?.disconnect()
+      // Release both backing stores as soon as the home surface unmounts.
+      base.width = base.height = 0
+      canvas.width = canvas.height = 0
       window.removeEventListener('resize', remeasure)
       page.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('visibilitychange', onVisibility)

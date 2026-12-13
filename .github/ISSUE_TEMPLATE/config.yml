@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 🙏 Q&A
-    url: https://github.com/Kumiko-kmk/Copilotix/discussions/categories/q-a
-    about: Ask the community for help
-  - name: 💡 Feature requests and ideas
-    url: https://github.com/Kumiko-kmk/Copilotix/discussions/categories/ideas
-    about: Share ideas for new features
-  - name: 🙌 Show and tell
-    url: https://github.com/Kumiko-kmk/Copilotix/discussions/categories/show-and-tell
-    about: Show off something you've made
+  - name: 使用指南与常见问题 · Documentation
+    url: https://github.com/Kumiko-kmk/Copilotix/wiki/FAQ
+    about: 排查安装、服务、阅读与本地资料问题
+  - name: 私密安全报告 · Private security report
+    url: https://github.com/Kumiko-kmk/Copilotix/security/advisories/new
+    about: 安全问题请在此联系维护者，勿在公开页面提交凭据或个人资料

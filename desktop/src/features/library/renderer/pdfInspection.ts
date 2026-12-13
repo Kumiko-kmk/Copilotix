@@ -1,6 +1,5 @@
-import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { detectRepositoryCoverPage, trustedPdfMetadataTitle, type CoverPageFinding } from '../contract/pdfImport'
-import { pdfWorker } from '@platform/pdf/renderer/pdfDocumentCache'
+import { openPdfTask } from '@platform/pdf/renderer/pdfDocumentCache'
 
 /** Larger files are imported without a preview rather than copied into memory here. */
 const MAX_INSPECTED_BYTES = 120 * 1024 * 1024
@@ -17,13 +16,13 @@ export async function inspectPdfFile(file: File, signal: AbortSignal): Promise<P
   if (file.size > MAX_INSPECTED_BYTES) return { status: 'too-large' }
   const data = new Uint8Array(await file.arrayBuffer())
   if (signal.aborted) return { status: 'unreadable' }
-  const task = pdfjs.getDocument({ data, worker: pdfWorker(), stopAtErrors: false })
+  const { task, close } = openPdfTask({ data, stopAtErrors: false })
   let encrypted = false
   task.onPassword = () => {
     encrypted = true
-    void task.destroy()
+    close()
   }
-  const abort = (): void => { void task.destroy() }
+  const abort = (): void => { close() }
   signal.addEventListener('abort', abort, { once: true })
   try {
     const document = await task.promise
@@ -42,6 +41,6 @@ export async function inspectPdfFile(file: File, signal: AbortSignal): Promise<P
     return { status: encrypted ? 'encrypted' : 'unreadable' }
   } finally {
     signal.removeEventListener('abort', abort)
-    void task.destroy()
+    close()
   }
 }

@@ -6,14 +6,14 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/library-transfer.yml'
   push:
-    branches: ['port/macos-arm64-full']
+    branches: ['master', 'port/macos-arm64-full']
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
   group: library-transfer-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   export:

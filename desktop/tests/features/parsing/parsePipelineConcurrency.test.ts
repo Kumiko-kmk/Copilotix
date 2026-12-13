@@ -1,16 +1,16 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import archiver from 'archiver'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Job, JobRepositoryPort } from '@platform/jobs/core/jobs'
 import type { TaskComputePort } from '@features/library/contract/taskCompute'
 import { DEFAULT_SETTINGS } from '@features/settings/contract/defaultSettings'
 import type { CopilotixTask } from '@features/library/contract/documentTypes'
 import { ParseJobRunner } from '@features/parsing/main/parseJobRunner'
 import { PathPolicy } from '@platform/files/runtime/pathPolicy'
-import type { ParserClient } from '@features/parsing/main/parserClient'
+import { ParserApiError, type BatchResult, type ParserClient } from '@features/parsing/main/parserClient'
 
 const roots: string[] = []
 
@@ -179,3 +179,157 @@ async function resultZip(): Promise<Uint8Array> {
     void archive.finalize()
   })
 }
+
+describe('parallel parsing lifecycle', () => {
+  async function setup() {
+    const output = await mkdtemp(join(tmpdir(), 'copilotix-range-job-'))
+    roots.push(output)
+    const paper = task('00000000-0000-4000-8000-000000000002', output)
+    await writeFile(paper.sourcePath, '%PDF-1.4 fixture')
+    const parse = { ...job(paper.id, 0), checkpoint: { parallelParsing: true } as Job['checkpoint'] }
+    const zip = await resultZip()
+    const ranges = [0, 1].map(i => paper.id + '-part-' + i)
+    const upload = (dataId: string) => ({ uploadUrl: 'https://example.test/put', taskId: dataId, dataId })
+    const result = (batchId: string, ids: string[]): BatchResult => ({
+      batchId, entries: ids.map(id => ({
+        dataId: id, fileName: id, state: 'done', progress: null, error: null,
+        fullZipUrl: 'https://example.test/' + id + '?secret=private'
+      }))
+    })
+    const controller = new AbortController()
+    const downloads: string[] = []
+    const client: ParserClient = {
+      createRangeBatch: vi.fn(async () => ({ batchId: 'parts', uploads: ranges.map(upload) })),
+      createUploadBatch: vi.fn(async () => ({ batchId: 'complete', uploads: [upload(paper.id)] })),
+      uploadFile: vi.fn(async () => undefined),
+      getBatchResult: vi.fn(async () => result('parts', ranges)),
+      waitForBatch: vi.fn<ParserClient['waitForBatch']>(async (id, _token, ids, update) => {
+        const expected = Array.from(ids)
+        update(result(id, expected.slice(0, 1)))
+        await delay(12)
+        if (id === 'parts') expect(downloads).toHaveLength(1)
+        return result(id, expected)
+      }),
+      verifyToken: async () => ({ ok: true, message: 'ok' }),
+      downloadResult: async (url, path) => {
+        downloads.push(url)
+        await writeFile(path, zip)
+      }
+    }
+    const normalize = vi.fn(async () => ({ normalized: true, displayTitle: null, pageCount: 8 }))
+    const compute = {
+      parserRangeCount: vi.fn(async () => 8),
+      assembleParserRanges: vi.fn(async () => true),
+      normalizeParserOutput: normalize
+    }
+    const updateProgress = vi.fn(async (_id: string, progress: number, checkpoint: Job['checkpoint']) => ({ ...parse, progress, checkpoint }))
+    const enqueue = vi.fn(async () => job(paper.id, 1))
+    const runner = new ParseJobRunner({
+      parserClient: client,
+      repository: { getTask: async () => paper } as never,
+      jobRepository: { list: async () => [], enqueue } as never,
+      compute: compute as unknown as TaskComputePort,
+      settingsService: { get: async () => DEFAULT_SETTINGS } as never,
+      vault: { get: async () => 'test-token' } as never,
+      pathPolicy: new PathPolicy()
+    })
+    const run = async () => {
+      const [outcome] = await runner.runBatch({ jobs: [parse], signal: controller.signal, updateProgress })
+      expect(JSON.stringify(updateProgress.mock.calls)).not.toContain('secret=private')
+      expect(JSON.stringify(outcome)).not.toContain('secret=private')
+      expect(await readdir(output)).toEqual(['original.pdf'])
+      return outcome
+    }
+    return { client, compute, run, ranges, result, downloads, parse, controller, enqueue, updateProgress }
+  }
+
+  it.each([{}, { parallelParsing: false }, { parallelParsing: true, rangeFallback: true }])(
+    'submits one whole PDF when the import did not request new ranges or already fell back', async checkpoint => {
+      const { run, parse, client, compute } = await setup()
+      parse.checkpoint = checkpoint
+      expect((await run())?.result?.status).toBe('succeeded')
+      expect(compute.parserRangeCount).not.toHaveBeenCalled()
+      expect(client.createRangeBatch).not.toHaveBeenCalled()
+      expect(client.uploadFile).toHaveBeenCalledOnce()
+    })
+
+  it('downloads the first ready result during polling and commits translation once', async () => {
+    const { run, compute, enqueue, client, downloads, updateProgress } = await setup()
+    const outcome = await run()
+    expect(outcome?.error).toBeUndefined()
+    expect(outcome?.result?.status).toBe('succeeded')
+    expect(updateProgress.mock.calls[0]?.[2]).toMatchObject({ remoteDataId: 'ranges-v1-8', remoteBatchId: 'parts' })
+    expect(client.createUploadBatch).not.toHaveBeenCalled()
+    expect(client.uploadFile).toHaveBeenCalledTimes(2)
+    expect(downloads).toHaveLength(2)
+    expect(compute.assembleParserRanges).toHaveBeenCalledOnce()
+    expect(compute.normalizeParserOutput).toHaveBeenCalledOnce()
+    expect(enqueue).toHaveBeenCalledOnce()
+  })
+
+  it('resumes completed ranges from the batch without a new submission', async () => {
+    const { run, parse, client, compute } = await setup()
+    parse.checkpoint = { remoteDataId: 'ranges-v1-8', remoteBatchId: 'parts' }
+    const outcome = await run()
+    expect(outcome?.error).toBeUndefined()
+    expect(outcome?.result?.status).toBe('succeeded')
+    expect(client.getBatchResult).toHaveBeenCalledOnce()
+    expect(client.createRangeBatch).not.toHaveBeenCalled()
+    expect(client.createUploadBatch).not.toHaveBeenCalled()
+    expect(client.waitForBatch).not.toHaveBeenCalled()
+    expect(compute.parserRangeCount).not.toHaveBeenCalled()
+  })
+
+  it.each(['join', 'missing', 'duplicate', 'wrong batch', 'expired', 'unavailable'])('retains one whole-file fallback for %s', async scenario => {
+    const { run, parse, client, compute, result, ranges, enqueue } = await setup()
+    if (scenario === 'join') compute.assembleParserRanges.mockResolvedValue(false)
+    else if (scenario === 'unavailable') compute.parserRangeCount.mockRejectedValue(new Error('no count'))
+    else {
+      parse.checkpoint = { remoteDataId: 'ranges-v1-8', remoteBatchId: 'parts' }
+      if (scenario === 'expired') client.getBatchResult = async () => { throw new ParserApiError('expired', 'HTTP_410') }
+      else if (scenario === 'missing') {
+        const batch = result('parts', ranges)
+        batch.entries[1]!.state = 'waiting-file'
+        client.getBatchResult = async () => batch
+      } else client.getBatchResult = async () => scenario === 'duplicate' ? result('parts', [...ranges, ranges[0]!]) : result('other', ranges)
+    }
+    const outcome = await run()
+    expect(outcome?.error).toBeUndefined()
+    expect(outcome?.result?.status).toBe('succeeded')
+    expect(client.createUploadBatch).toHaveBeenCalledOnce()
+    expect(compute.normalizeParserOutput).toHaveBeenCalledOnce()
+    expect(enqueue).toHaveBeenCalledOnce()
+  })
+
+  it('drains siblings after a failed download without changing providers or starting a duplicate upload', async () => {
+    const { run, client, compute, parse } = await setup()
+    parse.checkpoint = { remoteDataId: 'ranges-v1-8', remoteBatchId: 'parts' }
+    const download = client.downloadResult.bind(client)
+    let completed = false
+    client.downloadResult = async (url, path, signal) => {
+      if (url.includes('-part-0')) throw new Error('download failed')
+      await delay(15)
+      await download(url, path, signal)
+      completed = true
+    }
+    expect((await run())?.error).toBeDefined()
+    expect(completed).toBe(true)
+    expect(client.createUploadBatch).not.toHaveBeenCalled()
+    expect(compute.normalizeParserOutput).not.toHaveBeenCalled()
+  })
+
+  it('never falls back or publishes on cancellation, even immediately after assembly', async () => {
+    const { run, client, compute, controller } = await setup()
+    compute.assembleParserRanges.mockImplementation(async () => { controller.abort(); return false })
+    expect((await run())?.error).toBeDefined()
+    expect(client.createUploadBatch).not.toHaveBeenCalled()
+    expect(compute.normalizeParserOutput).not.toHaveBeenCalled()
+  })
+
+  it('rejects a staging name containing path components before submission', async () => {
+    const { run, parse, client } = await setup()
+    parse.id = '../paper'
+    expect((await run())?.error).toBeDefined()
+    expect(client.createRangeBatch).not.toHaveBeenCalled()
+  })
+})

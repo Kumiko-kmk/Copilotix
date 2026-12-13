@@ -177,7 +177,7 @@ export function usePaperChat(documentId: string) {
     ])
     try {
       const { requestId, createdAt } = await window.copilotix.paperChat.ask({ documentId, question, pinned: sent, history, ...(model ? { model: supportedChatModelSchema.parse(model) } : {}), ...(provider ? { provider } : {}), ...(sentFigures.length ? { figures: sentFigures } : {}) })
-      if (documentEpoch.current === generation) setTurns(items => items.map(turn => turn.createdAt === localCreatedAt && turn.question === question ? { ...turn, id: requestId, createdAt: createdAt ?? localCreatedAt } : turn))
+      if (documentEpoch.current === generation) setTurns(items => items.map(turn => !turn.id && turn.createdAt === localCreatedAt && turn.question === question ? { ...turn, id: requestId, createdAt: createdAt ?? localCreatedAt } : turn))
       if (epoch !== state.epoch) { void window.copilotix.paperChat.cancel({ requestId }).catch(() => undefined); return }
       if (state.pending) {
         state.requestId = requestId
@@ -197,12 +197,16 @@ export function usePaperChat(documentId: string) {
     const epoch = documentEpoch.current
     if (turn.id && turn.createdAt) await window.copilotix.paperChat.deleteTurn({ documentId, turnId: turn.id, createdAt: turn.createdAt })
     if (documentEpoch.current !== epoch) return
-    setTurns(items => items.filter(item => turn.id ? item.id !== turn.id : item !== turn))
+    // The on-disk identity includes the creation time, even across imported pages.
+    setTurns(items => items.filter(item => turn.id
+      ? item.id !== turn.id || item.createdAt !== turn.createdAt
+      : item !== turn))
   }, [documentId, loadingOlder])
 
   const clear = React.useCallback(async () => {
     const epoch = ++documentEpoch.current
     if (active.current.pending) stop()
+    setLoadingOlder(false)
     setLoading(true)
     try {
       await window.copilotix.paperChat.clear({ documentId })

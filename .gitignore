@@ -18,6 +18,7 @@ dist/
 desktop/out/
 desktop/out-lite/
 desktop/dist/
+desktop/dist-macos-*/
 desktop/coverage/
 desktop/test-results/
 desktop/unit-test-results/

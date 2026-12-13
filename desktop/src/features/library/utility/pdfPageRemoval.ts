@@ -1,4 +1,3 @@
-import { PDFDocument } from 'pdf-lib'
 import { MAX_PDF_BYTES } from '../contract/pdfLimits'
 import { MAX_PDF_CROP_BYTES } from '../contract/pdfImport'
 import { CoreUtilityOperationError } from '@platform/rpc/utility/coreUtilityRuntime'
@@ -18,6 +17,7 @@ export async function withoutFirstPage(source: Uint8Array): Promise<Uint8Array> 
   let output: Uint8Array
   try {
     // Encrypted files are rejected by pdf-lib: rewriting them would drop their protection.
+    const { PDFDocument } = await import('pdf-lib')
     const document = await PDFDocument.load(source, { updateMetadata: false })
     if (document.getPageCount() < 2) throw new Error('A single-page PDF has no page to spare')
     document.removePage(0)

@@ -172,6 +172,7 @@ export class PaperNetworkScene {
     canvas.removeEventListener('webglcontextlost', this.onContextLost)
     this.clearMeshes()
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
     canvas.remove()
   }
 

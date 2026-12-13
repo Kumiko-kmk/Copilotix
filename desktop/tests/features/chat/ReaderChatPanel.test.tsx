@@ -60,7 +60,7 @@ function setup(consented = true, configured = true) {
     emit({ requestId, sequence: 0, type: 'accepted' }); emit({ requestId, sequence: 1, type: 'retrieving' }); emit({ requestId, sequence: 2, type: 'evidence-ready', resultCount: 1 });
     emit({ requestId, sequence: 3, type: 'delta', delta: '回答 [E1]' }); emit({ requestId, sequence: 4, type: 'citation', citation }); emit({ requestId, sequence: 5, type: 'completed', answer: '回答 [E1]', citationIds: [citation.citationId] })
   }
-  return { view, client, Harness, load, session, saveSession, clear, settings, ask, cancel, ensureIndex, unsubscribe, onSelect, onOpenSettings, emit, input, complete }
+  return { view, client, Harness, load, session, saveSession, deleteTurn, clear, settings, ask, cancel, ensureIndex, unsubscribe, onSelect, onOpenSettings, emit, input, complete }
 }
 
 async function chooseModel(label: string): Promise<void> {
@@ -230,7 +230,7 @@ describe('ReaderChatPanel and local paper sessions', () => {
   it('restores paper-local turns and keeps its draft and model after leaving and reopening the reader', async () => {
     const f = setup()
     await waitFor(() => expect(shownModel()).toBe('qwen-plus'))
-    const stored = { id: requestId, createdAt: new Date().toISOString(), provider: 'qwen' as const, model: 'qwen-plus', question: '已保存的问题', answer: '已保存的回答 [E1]', status: 'completed' as const, citations: { E1: citation } }
+    const stored = { id: requestId, createdAt: '2026-09-01T01:02:03.000Z', provider: 'qwen' as const, model: 'qwen-plus', question: '已保存的问题', answer: '已保存的回答 [E1]', status: 'completed' as const, citations: { E1: citation } }
     f.load.mockResolvedValue({ turns: [stored], next: null })
     fireEvent.change(screen.getByLabelText('向当前论文提问'), { target: { value: '待发送草稿' } })
     await chooseModel('qwen3.8-flash')
@@ -247,14 +247,22 @@ describe('ReaderChatPanel and local paper sessions', () => {
   it('loads older turns and refuses to overwrite history when disk loading fails', async () => {
     const f = setup()
     await waitFor(() => expect(shownModel()).toBe('qwen-plus'))
-    const stored = { id: requestId, createdAt: new Date().toISOString(), provider: 'qwen' as const, model: 'qwen-plus', question: '最近问题', answer: '回答', status: 'completed' as const, citations: {} }
+    const stored = { id: requestId, createdAt: '2026-09-01T01:02:03.000Z', provider: 'qwen' as const, model: 'qwen-plus', question: '最近问题', answer: '回答', status: 'completed' as const, citations: {} }
     f.load.mockResolvedValueOnce({ turns: [stored], next: '1790000000000-10000000-0000-4000-8000-000000000002.json' })
-      .mockResolvedValueOnce({ turns: [{ ...stored, question: '更早问题' }], next: null })
+      .mockResolvedValueOnce({ turns: [{ ...stored, createdAt: '2026-08-01T01:02:03.000Z', question: '更早问题' }], next: null })
     f.view.unmount()
     const view = render(<QueryClientProvider client={f.client}><f.Harness documentId={doc} /></QueryClientProvider>)
     fireEvent.click(await screen.findByRole('button', { name: '查看更早的对话' }))
     await screen.findByText('更早问题')
     expect(f.load).toHaveBeenLastCalledWith(expect.objectContaining({ before: expect.any(String) }))
+    // A migrated history can contain the same request ID at another timestamp.
+    fireEvent.click(screen.getAllByRole('button', { name: '此条聊天操作' })[0]!)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '删除聊天' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^删\s*除$/u }))
+    await waitFor(() => expect(screen.queryByText('更早问题')).toBeNull())
+    expect(f.deleteTurn).toHaveBeenCalledWith({ documentId: doc, turnId: requestId, createdAt: '2026-08-01T01:02:03.000Z' })
+    expect(screen.getByText('最近问题')).toBeTruthy()
     view.unmount()
     f.load.mockRejectedValue(new Error('broken file')); f.saveSession.mockClear()
     render(<QueryClientProvider client={f.client}><f.Harness documentId={doc} /></QueryClientProvider>)

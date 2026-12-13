@@ -1,6 +1,7 @@
 import React from 'react'
 import { ArrowRightOutlined, FilePdfOutlined, LoadingOutlined } from '@ant-design/icons'
 import { Alert, Button, Checkbox, Modal, Radio, Tag, message } from 'antd'
+import { MAX_RANGE_BYTES, rangeCount } from '@features/parsing/contract/parserApi'
 import { MAX_PDF_BYTES, MAX_PDF_PAGES } from '../contract/pdfLimits'
 import { MAX_PDF_CROP_BYTES, type ImportFileOptions } from '../contract/pdfImport'
 import { availableModelOrder } from '@features/settings/contract/modelRouting'
@@ -43,6 +44,7 @@ export default function NewParsePage(props: {
   const [files, setFiles] = React.useState<PendingPdf[]>([])
   const [tutorialEntryUsed, setTutorialEntryUsed] = React.useState(() => window.localStorage.getItem(TUTORIAL_ENTRY_USED_KEY) === '1')
   const [titleMode, setTitleMode] = React.useState<TitleMode>('paper')
+  const [parallelParsing, setParallelParsing] = React.useState(true)
   const [skipDuplicates, setSkipDuplicates] = React.useState(true)
   const [submitting, setSubmitting] = React.useState(false)
   const [dragging, setDragging] = React.useState(false)
@@ -121,6 +123,9 @@ export default function NewParsePage(props: {
     }
   }, [setPdfFiles])
 
+  const single = files.length === 1 ? files[0] : undefined
+  const ranges = single && single.size <= MAX_RANGE_BYTES && single.inspection?.status === 'ready'
+    ? rangeCount(pagesAfterImport(single, single.inspection)) : 0
   const { onCreated } = props
   const start = React.useCallback(async () => {
     setSubmitting(true)
@@ -130,7 +135,8 @@ export default function NewParsePage(props: {
         ...(file.inspection?.status === 'ready' && file.inspection.metadataTitle ? { metadataTitle: file.inspection.metadataTitle } : {})
       }))
       const { created, failed } = await window.copilotix.importDocuments(
-        { createDuplicates: !skipDuplicates, useOriginalFilename: titleMode === 'filename' },
+        { createDuplicates: !skipDuplicates, useOriginalFilename: titleMode === 'filename',
+          ...(ranges && parallelParsing ? { parallelParsing: true } : {}) },
         files.map(({ file }) => file),
         fileOptions
       )
@@ -149,7 +155,7 @@ export default function NewParsePage(props: {
     } finally {
       setSubmitting(false)
     }
-  }, [files, messageApi, onCreated, skipDuplicates, titleMode])
+  }, [files, messageApi, onCreated, skipDuplicates, titleMode, ranges, parallelParsing])
 
   const oversizedFiles = files.filter((file) => file.size > MAX_PDF_BYTES)
   const overlongFiles = files.filter((file) => file.inspection?.status === 'ready' && pagesAfterImport(file, file.inspection) > MAX_PDF_PAGES)
@@ -280,8 +286,19 @@ export default function NewParsePage(props: {
         <dl className="import-plan" aria-label="处理方式">
           <div>
             <dt>处理流程</dt>
-            <dd>上传 PDF 到 MinerU 解析 → 生成原文 → 按段翻译；{minimal ? '完成前即可在左侧列表查看进度' : '完成前即可在首页和文库查看进度'}</dd>
+            <dd>MinerU 解析 PDF 后，{minimal ? '按段翻译，可在左侧列表查看进度' : '并行翻译与生成档案，可在首页和文库查看进度'}</dd>
           </div>
+          {ranges > 0 ? (
+            <div>
+              <dt>解析方式</dt>
+              <dd>
+                <Checkbox checked={parallelParsing} onChange={event => setParallelParsing(event.target.checked)}>按页段并行解析</Checkbox>
+                <span className="import-plan-note">{parallelParsing
+                  ? '向 MinerU 上传同一 PDF ' + ranges + ' 次，重叠页会增加用量。校验不一致时改用整篇解析。'
+                  : '只提交一次完整 PDF，保留公式与表格识别。'}</span>
+              </dd>
+            </div>
+          ) : null}
           <div>
             <dt>翻译服务</dt>
             <dd>

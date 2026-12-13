@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copyFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
+import { closeCredentialTest, createE2EWorkspace, launchElectron, openPaperFromLibrary, seedReaderTask } from './helpers'
 
 async function navigate(page: Page, name: string) {
   await page.locator('[data-edge-dock="top"]').hover()
@@ -88,7 +88,11 @@ test('import rejects empty and disguised PDFs, retains valid files in a mixed ba
       : new Response(JSON.stringify({ code: 'QA_OFFLINE', msg: 'QA simulated parser failure' }), { status: 400 }) })
     const settings = await page.evaluate(() => window.copilotix.getSettings())
     const { credentials: _credentials, ...update } = settings
-    await page.evaluate(update => window.copilotix.saveSettings(update), { ...update, outputRoot: workspace.root, credentialMutations: { parser: { action: 'set' as const, value: 'qa-isolated-parser-token' } } })
+    const saved = await page.evaluate(update => window.copilotix.saveSettings(update), {
+      ...update, outputRoot: workspace.root, credentialMutations: { parser: { action: 'set' as const, value: 'qa-isolated-parser-token' } }
+    })
+    expect(saved.fieldErrors).toEqual({})
+    expect(saved.settings.credentials.parser.state).toBe('valid')
     await page.reload(); await expect(page.locator('.new-parse-page')).toBeVisible()
     await navigate(page, '新手教程'); await expect(page.getByRole('button', { name: '选择文档', exact: true })).toBeEnabled()
     await navigate(page, '新解析')
@@ -99,5 +103,5 @@ test('import rejects empty and disguised PDFs, retains valid files in a mixed ba
     const docs = await page.evaluate(() => window.copilotix.listDocuments())
     expect(docs.some(doc => doc.originalName === 'valid.pdf')).toBe(true)
     expect(docs.some(doc => doc.originalName === 'empty.pdf' || doc.originalName === 'invalid.pdf')).toBe(false)
-  } finally { await app.close(); await workspace.cleanup() }
+  } finally { await closeCredentialTest(app, workspace) }
 })

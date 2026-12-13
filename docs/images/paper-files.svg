@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="heading description" viewBox="0 0 1280 914" width="1280" height="914">
+  <title id="heading">解析后的本地文件与导出范围</title>
+  <desc id="description">每份原始 PDF、正文、译文、图组、档案、问答和笔记存放在独立文献目录。结果 ZIP 会包含已有问答和笔记。数据库单独存储。</desc>
+  <defs>
+    <linearGradient id="blue"><stop stop-color="#e6f4ff"/><stop offset="1" stop-color="#cde7ff"/></linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fafcff"/><stop offset="1" stop-color="#edf7ff"/></linearGradient>
+    <linearGradient id="rack"><stop stop-color="#15587d"/><stop offset="1" stop-color="#082552"/></linearGradient>
+    <marker id="arrow" refX="6" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 7 4 0 8Z" fill="#0089e4"/></marker>
+    <style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif;fill:#082452} .mono{font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace} .muted{fill:#345879} .math{font-family:Georgia,"Times New Roman",serif;font-style:italic} .white{fill:#fff} .number{fill:#0078cc}</style>
+  </defs>
+  <rect x="0" y="0" width="1280" height="914" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+  <text x="640" y="62" font-weight="800" font-size="43" text-anchor="middle">解析后的本地文件与导出范围</text>
+
+  <!-- One paper per directory -->
+  <g>
+  <rect x="32" y="97" width="886" height="629" rx="16" fill="#fff" stroke="#2496e4" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="51" y="114" width="348" height="48" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="225" y="146.4" font-weight="650" font-size="24" text-anchor="middle">本地输出目录  ·  常用文件</text>
+  <path d="M63 185h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="63" y="192" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="109" y="204" font-weight="650" font-size="25" text-anchor="start" class="mono">&lt;outputRoot&gt;/</text>
+  <path d="M77 219v22h32 M130 261v19h30 M184 301v395" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M115 230h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="115" y="237" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="160" y="248" font-weight="650" font-size="24" text-anchor="start" class="mono">documents-v2/</text>
+  <path d="M169 271h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="169" y="278" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="215" y="289" font-weight="650" font-size="24" text-anchor="start" class="mono">&lt;documentId&gt;/</text>
+  <rect x="455" y="258" width="287" height="40" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="598.5" y="285.35" font-weight="650" font-size="21" text-anchor="middle">每篇文献一个 UUID</text>
+  <path d="M184 326h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 313h14l7 7v19h-21z" fill="#fff6f7" stroke="#c64251" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 313v7h7" fill="none" stroke="#c64251" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 335q5 -6 4 -15q1 9 9 11q-9 -1 -13 4" fill="none" stroke="#c64251" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="332" font-weight="550" font-size="21" text-anchor="start" class="mono">original.pdf</text>
+  <path d="M451 325H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="307" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="332" font-weight="500" font-size="21" text-anchor="start">原始 PDF</text>
+  <path d="M184 363h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 350h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 350v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 362h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="369" font-weight="550" font-size="21" text-anchor="start" class="mono">full.md</text>
+  <path d="M451 362H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="344" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="369" font-weight="500" font-size="21" text-anchor="start">正文、公式、表格</text>
+  <path d="M184 400h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 387h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 387v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 399h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="406" font-weight="550" font-size="21" text-anchor="start" class="mono">full.zh-CN.md</text>
+  <path d="M451 399H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="381" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="406" font-weight="500" font-size="21" text-anchor="start">简体中文译文</text>
+  <path d="M184 437h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 424h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 424v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 436h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="443" font-weight="550" font-size="21" text-anchor="start" class="mono">layout.json</text>
+  <path d="M451 436H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="418" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="443" font-weight="500" font-size="21" text-anchor="start">版面与页面坐标</text>
+  <path d="M184 474h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 461h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 461v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 473h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="480" font-weight="550" font-size="21" text-anchor="start" class="mono">block_list.json</text>
+  <path d="M474 473H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="455" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="480" font-weight="500" font-size="21" text-anchor="start">内容块定位映射</text>
+  <path d="M184 511h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M214 499h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="214" y="506" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="259" y="517" font-weight="550" font-size="21" text-anchor="start" class="mono">images/</text>
+  <path d="M451 510H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="492" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="517" font-weight="500" font-size="21" text-anchor="start">解析图片</text>
+  <path d="M184 548h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 535h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 535v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 547h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="554" font-weight="550" font-size="21" text-anchor="start" class="mono">figures.json</text>
+  <path d="M451 547H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="529" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="554" font-weight="500" font-size="21" text-anchor="start">图组裁切记录</text>
+  <path d="M184 585h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 572h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 572v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 584h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="591" font-weight="550" font-size="21" text-anchor="start" class="mono">insight/brief.v2.json</text>
+  <path d="M551 584H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="566" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="591" font-weight="500" font-size="21" text-anchor="start">档案与引用锚点</text>
+  <path d="M184 622h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M219 609h14l7 7v19h-21z" fill="#fff" stroke="#28547f" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M233 609v7h7" fill="none" stroke="#28547f" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M223 621h13m-13 5h13m-13 5h8" fill="none" stroke="#7c99b1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="259" y="628" font-weight="550" font-size="21" text-anchor="start" class="mono">translation.manifest.json</text>
+  <path d="M602 621H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="603" width="234" height="34" rx="6" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="677" y="628" font-weight="500" font-size="21" text-anchor="start">译文块映射</text>
+  <path d="M184 659h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M214 647h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="214" y="654" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="259" y="665" font-weight="550" font-size="21" text-anchor="start" class="mono">chat/   notes/</text>
+  <path d="M462 658H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="640" width="234" height="34" rx="6" fill="#d8f3ef" stroke="none" stroke-width="2"/>
+  <text x="677" y="665" font-weight="500" font-size="21" text-anchor="start">问答、草稿与笔记</text>
+  <path d="M184 696h24" fill="none" stroke="#2a5783" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M214 684h11l4 5h15v18h-30z" fill="#0276c9" stroke="#0677c1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="214" y="691" width="31" height="17" rx="3" fill="#1796ef" stroke="none" stroke-width="2"/>
+  <text x="259" y="702" font-weight="550" font-size="21" text-anchor="start" class="mono">.translation/</text>
+  <path d="M451 695H648" fill="none" stroke="#0089e4" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="663" y="677" width="234" height="34" rx="6" fill="#e3eaf1" stroke="none" stroke-width="2"/>
+  <text x="677" y="702" font-weight="500" font-size="21" text-anchor="start">内部翻译计划</text>
+  </g>
+
+  <!-- Share a copy · review private content first -->
+  <g>
+  <rect x="963" y="97" width="285" height="629" rx="16" fill="url(#sheet)" stroke="#2496e4" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="978" y="114" width="255" height="48" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="1105.5" y="146.4" font-weight="650" font-size="24" text-anchor="middle">按需导出  ·  ZIP</text>
+  <path d="M1040 216h92l40 40v133h-132z" fill="white" stroke="#102e58" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M1132 216v40h40" fill="none" stroke="#102e58" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="1090" y="219" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1099" y="227" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1090" y="235" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1099" y="243" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1090" y="251" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1099" y="259" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1090" y="267" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1099" y="275" width="12" height="8" rx="1" fill="#102e58" stroke="none" stroke-width="2"/>
+  <rect x="1091" y="286" width="19" height="26" rx="5" fill="white" stroke="#102e58" stroke-width="4"/>
+  <rect x="1022" y="326" width="165" height="59" rx="8" fill="url(#rack)" stroke="none" stroke-width="2"/>
+  <text x="1104" y="368" font-weight="750" font-size="39" text-anchor="middle" class="white">ZIP</text>
+  <path d="M908 419h68" fill="none" stroke="#0089e4" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <text x="1106" y="461" font-weight="650" font-size="24" text-anchor="middle">含原稿与现有资料</text>
+  <text x="1106" y="502" font-weight="500" font-size="22" text-anchor="middle" class="muted">分享前检查问答、</text>
+  <text x="1106" y="534" font-weight="500" font-size="22" text-anchor="middle" class="muted">草稿、选区及笔记</text>
+  <path d="M996 563h217" fill="none" stroke="#98bede" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="1106" y="608" font-weight="500" font-size="22" text-anchor="middle">不含应用数据库、</text>
+  <text x="1106" y="646" font-weight="500" font-size="22" text-anchor="middle">内部翻译计划</text>
+  <text x="1106" y="684" font-weight="500" font-size="22" text-anchor="middle">与写入中的临时文件</text>
+  </g>
+
+  <!-- Separate application database on macOS -->
+  <g>
+  <rect x="32" y="749" width="1216" height="139" rx="15" fill="#f6fbff" stroke="#2496e4" stroke-width="2"/>
+  <path d="M64 793v52c0 21 79 21 79 0v-52" fill="#123865" stroke="#123865" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <ellipse cx="103.5" cy="793" rx="39.5" ry="13" fill="#205385" stroke="white" stroke-width="2"/>
+  <path d="M64 810c0 21 79 21 79 0M64 828c0 21 79 21 79 0" fill="none" stroke="white" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="177" y="793" font-weight="700" font-size="25" text-anchor="start">独立应用数据库  ·  macOS 完整版</text>
+  <text x="177" y="832" font-weight="500" font-size="21" text-anchor="start" class="mono">~/Library/Application Support/Copilotix-Translation-v2/</text>
+  <text x="177" y="865" font-weight="500" font-size="21" text-anchor="start" class="mono">copilotix-desktop-v2.sqlite3</text>
+  <path d="M894 820h78" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="989" y="790" width="233" height="58" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="1105.5" y="827.05" font-weight="650" font-size="23" text-anchor="middle">任务与文献记录</text>
+  </g>
+</svg>

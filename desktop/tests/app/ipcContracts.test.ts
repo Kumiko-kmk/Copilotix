@@ -66,6 +66,12 @@ describe("ipcContracts", () => {
       expect(appSettingsSchema.parse(settings)).toEqual(settings)
     })
 
+    it('permits only a boolean range preference, never a renderer-provided page count', () => {
+      expect(importDocumentsIpcRequestSchema.parse({ options: { parallelParsing: true } }).options.parallelParsing).toBe(true)
+      expect(() => importDocumentsIpcRequestSchema.parse({ options: { parallelParsing: 12 } })).toThrow()
+      expect(() => importDocumentsIpcRequestSchema.parse({ options: { pageRanges: ['1-6'] } })).toThrow()
+    })
+
     it('pairs per-file import options with paths and keeps requests without them valid', () => {
       expect(importDocumentsIpcRequestSchema.parse({ options: {}, paths: ['C:/papers/a.pdf'] })).toEqual({ options: {}, paths: ['C:/papers/a.pdf'] })
       expect(importDocumentsIpcRequestSchema.parse({ options: {}, paths: ['C:/papers/a.pdf'], files: [{ skipFirstPage: true, metadataTitle: 'A Paper Title' }] }).files)

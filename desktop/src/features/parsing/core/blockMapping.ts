@@ -189,7 +189,7 @@ function expandLayoutBlock(block: LayoutBlock): LayoutBlock[] {
   if (!['image', 'chart', 'table'].includes(type) || !Array.isArray(block.blocks) || block.blocks.length === 0) return [block]
   return block.blocks
     .map((child) => asObject(child))
-    .filter((child): child is Record<string, any> => Boolean(child))
+    .filter((child): child is Record<string, unknown> => Boolean(child))
     .map((child) => ({
       ...child,
       index: typeof child.index === 'number' ? child.index : block.index,
@@ -281,9 +281,9 @@ function extractBlockAsset(block: LayoutBlock): string | undefined {
   return undefined
 }
 
-function extractLines(block: LayoutBlock): Array<Record<string, any>> {
+function extractLines(block: LayoutBlock): Array<Record<string, unknown>> {
   if (Array.isArray(block.lines) && block.lines.length > 0) {
-    return block.lines.map(asObject).filter((line): line is Record<string, any> => Boolean(line))
+    return block.lines.map(asObject).filter((line): line is Record<string, unknown> => Boolean(line))
   }
   if (!Array.isArray(block.blocks)) return []
   return block.blocks.flatMap((child) => {
@@ -310,8 +310,8 @@ function overlaps(left: [number, number, number, number], right: [number, number
   return intersectionWidth > 0 && intersectionHeight > 0
 }
 
-function asObject(value: unknown): Record<string, any> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, any>) : null
+function asObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }
 
 function toBbox(value: unknown): [number, number, number, number] | null {

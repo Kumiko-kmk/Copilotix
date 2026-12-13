@@ -59,7 +59,7 @@ abstract class QueuedProvider implements TranslationProvider {
     return this.run(signal, key => this.translateTableDirect(request, key, signal))
   }
 
-  /** Each key is one candidate; the runtime moves to the next on cooldown or rejection and never retries the same key. */
+  /** Each key is one candidate; the runtime moves to the next on cooldown or rejection and owns response handling and any gateway recovery. */
   private async run<T>(signal: AbortSignal | undefined, operation: (key: string) => Promise<{ value: T; usage: ModelUsage | null }>): Promise<T> {
     const keys = await this.keys()
     if (!keys.length) throw new TranslationCredentialError(`${this.id} 尚未配置可用的 API Key`, this.id as CredentialName)
@@ -174,6 +174,9 @@ function openAiResponseContent(payload: unknown, providerId: string): string {
   const root = asRecord(payload)
   const choices = root?.choices
   const firstChoice = Array.isArray(choices) ? asRecord(choices[0]) : null
+  if (firstChoice?.finish_reason != null && firstChoice.finish_reason !== 'stop') {
+    throw new Error(providerId + ' 译文未完整返回，请重试此段')
+  }
   const message = asRecord(firstChoice?.message)
   try {
     return openAiContent(message?.content)

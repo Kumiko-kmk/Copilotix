@@ -6,12 +6,12 @@
  *   and check that every number quoted as evidence actually occurs in the cited excerpts.
  *   Findings that fail are kept but flagged, so the UI can mark them "需核对".
  */
-import { paperBriefContentSchema, paperBriefGenerationSchema, paperBriefSchema, PAPER_BRIEF_SCHEMA_VERSION, type FindingCheck, type PaperBrief, type PaperBriefContent } from './schema'
+import { paperBriefDraftSchema, paperBriefContentSchema, paperBriefGenerationSchema, paperBriefSchema, PAPER_BRIEF_SCHEMA_VERSION, type FindingCheck, type PaperBrief, type PaperBriefContent } from './schema'
 import type { BriefContext } from './context'
 import { byteLength } from './context'
 import { PAPER_BRIEF_PROMPT_VERSION } from './prompt'
-import { checkBriefLengths } from './lengths'
-import type { ZodIssue } from 'zod'
+import { ARCHIVE_LENGTHS, archiveLengthProblem, checkBriefLengths } from './lengths'
+import { z, type ZodIssue } from 'zod'
 import { groundPaperMetadata } from './metadata'
 
 export type ParsedBrief = { ok: true; content: PaperBriefContent } | { ok: false; problems: string[] }
@@ -27,6 +27,16 @@ function generatedContent({ analysis, ...metadata }: ReturnType<typeof paperBrie
     reading: { audience: '原文未说明', prerequisites: [], focus: [] }
   }
 }
+
+function generationProblems(content: PaperBriefContent): string[] {
+  const problems = checkBriefLengths(content)
+  if (dedupe(content.findings, item => item.claim).length !== content.findings.length) {
+    problems.push('analysis.conclusions：三条结论须有不同且可识别的标题，禁止重复同一条工作')
+  }
+  return problems
+}
+
+const diagnosticAbstract = z.object({ analysis: z.object({ abstract: paperBriefDraftSchema.shape.analysis.shape.abstract }) })
 
 /** Diagnostic copy only: extra fields must still fail, but must not hide length errors. */
 function knownFieldsForRepair(value: unknown, issues: ZodIssue[]): unknown {
@@ -60,14 +70,26 @@ export function parseBriefResponse(raw: string, options: { lengths?: boolean; re
   const fresh = paperBriefGenerationSchema.safeParse(value)
   if (fresh.success) {
     const content = generatedContent(fresh.data)
-    const problems = checkBriefLengths(content)
+    const problems = generationProblems(content)
     return problems.length ? { ok: false, problems: problems.slice(0, 12) } : { ok: true, content }
   }
   if (options.requireAnalysis) {
     const problems = fresh.error.issues.map(issue => `${issue.path.join('.') || '根对象'}：${issue.message}`)
-    if (fresh.error.issues.some(issue => issue.code === 'unrecognized_keys')) {
-      const known = paperBriefGenerationSchema.safeParse(knownFieldsForRepair(value, fresh.error.issues))
-      if (known.success) problems.push(...checkBriefLengths(generatedContent(known.data)))
+    if (fresh.error.issues.some(issue => issue.code === 'unrecognized_keys' || issue.code === 'too_big')) {
+      const known = paperBriefDraftSchema.safeParse(knownFieldsForRepair(value, fresh.error.issues))
+      if (known.success) {
+        const content = generatedContent(known.data)
+        problems.push(...generationProblems(content))
+      }
+    }
+    // A malformed discussion or background must not conceal an undersized
+    // abstract from a full rewrite. Never use this projection as a draft.
+    if (!problems.some(problem => problem.startsWith('analysis.abstract：'))) {
+      const summary = diagnosticAbstract.safeParse(value)
+      if (summary.success) {
+        const hint = archiveLengthProblem('analysis.abstract', summary.data.analysis.abstract, ARCHIVE_LENGTHS.abstract)
+        if (hint) problems.push(hint)
+      }
     }
     return { ok: false, problems: problems.slice(0, 12) }
   }
@@ -90,6 +112,16 @@ export function extractNumbers(text: string): string[] {
     .filter((number) => number.length >= 2 || number.includes('.')))]
 }
 
+// Some VLM exports space every digit in a displayed scalar assignment.
+// Require a complete math span, a named left side and just the scalar on
+// the right. Do not concatenate arbitrary table cells, vectors or prose.
+function numericEvidence(text: string): string {
+  return text.replace(/(?<![\\$])(\${1,2})([^$\n]{1,96})\1(?!\$)/gu, (span: string, _fence: string, body: string) => {
+    const digits = /^\s*\.?\s*[a-zA-Z][a-zA-Z _\\{}]*=\s*((?:\d[ \t]+){2,11}\d)\s*$/u.exec(body)?.[1]
+    return digits ? span + ' ' + digits.replace(/\s/gu, '') : span
+  })
+}
+
 function containsNumber(haystack: string, number: string): boolean {
   const normalized = haystack.replace(/(\d),(?=\d{3}\b)/gu, '$1')
   return new RegExp(`(?<![\\d.])${number.replace(/\./gu, '\\.')}(?![\\d])`, 'u').test(normalized)
@@ -106,8 +138,8 @@ function dedupe<T>(items: T[], key: (item: T) => string): T[] {
 }
 
 export function groundBrief(content: PaperBriefContent, context: BriefContext): { content: PaperBriefContent; checks: FindingCheck[] } {
-  const excerpts = new Map(context.excerpts.map((excerpt) => [excerpt.id, excerpt.text]))
-  const allText = context.excerpts.map((excerpt) => excerpt.text).join('\n')
+  const excerpts = new Map(context.excerpts.map((excerpt) => [excerpt.id, numericEvidence(excerpt.text)]))
+  const allText = [...excerpts.values()].join('\n')
   const outline = new Set(context.outline)
   const findings = dedupe(content.findings, (finding) => finding.claim).map((finding) => ({
     ...finding,

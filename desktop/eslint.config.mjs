@@ -25,7 +25,7 @@ export default tseslint.config(
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' }
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_', varsIgnorePattern: '^_' }
@@ -80,6 +80,15 @@ export default tseslint.config(
           patterns: [{ group: layerImports('renderer'), message: 'Main cannot depend on renderer modules.' }]
         }
       ]
+    }
+  },
+  {
+    files: ['e2e/**/*.ts'],
+    rules: {
+      // Playwright expects a destructured fixture argument before testInfo.
+      'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
+      // Write only the editable settings, never credentials, back across IPC.
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^_credentials$' }]
     }
   },
   {

@@ -48,6 +48,10 @@ export const paperBriefGenerationSchema = z.object({
   coverage: z.object({ basis: z.enum(['full', 'partial']), missing: z.array(text(80)).max(5) }).strict()
 }).strict()
 
+// Diagnostic only. An overlong abstract must not hide a second field's
+// length or evidence problem from the single revision. Never store this draft.
+export const paperBriefDraftSchema = paperBriefGenerationSchema.extend({ analysis: archiveAnalysisSchema })
+
 /** Native decoding targets a comfortable middle length; acceptance still uses display counts. */
 const modelConclusion = archiveAnalysisSchema.shape.conclusions.element.extend({ text: z.union([
   text(700).min(Math.round((ARCHIVE_LENGTHS.conclusion[0] + ARCHIVE_LENGTHS.conclusion[1]) / 2)), z.literal('原文未说明')

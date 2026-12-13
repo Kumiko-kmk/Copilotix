@@ -41,7 +41,10 @@ test.describe('lite edition', () => {
       await expect(page.getByRole('heading', { name: '今天想读些什么？' })).toBeVisible()
       await expect(page.locator('.new-parse-page canvas, .copilotix-wordmark')).toHaveCount(0)
       await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0)
-      await expect(page.locator('.window-controls')).toBeVisible()
+      if (process.platform === 'darwin') {
+        await expect(page.locator('.window-controls')).toHaveCount(0)
+        expect(await (await app.browserWindow(page)).evaluate(win => win.isClosable() && win.isMinimizable())).toBe(true)
+      } else await expect(page.locator('.window-controls')).toBeVisible()
       expect(await app.evaluate(({ app: electronApp }) => electronApp.getName())).toBe('Copilotix Lite')
       expect(await app.evaluate(({ app: electronApp }) => electronApp.getLocale())).toBe('zh-CN')
       // A first run keeps its documents apart from the full edition's folder.
@@ -128,7 +131,11 @@ test.describe('lite edition', () => {
       await expect(reader.locator('.lite-reader-slot[data-active] .reader-title')).toContainText('Renamed fatigue study', { timeout: 30_000 })
       await expect(reader.locator('.lite-reader-slot[data-active] .reader-workbench')).toBeVisible()
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2)
-      await reader.getByRole('button', { name: '关闭窗口' }).click()
+      if (process.platform === 'darwin') {
+        const closed = reader.waitForEvent('close')
+        await (await app.browserWindow(reader)).evaluate(win => win.close())
+        await closed
+      } else await reader.getByRole('button', { name: '关闭窗口' }).click()
       await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
       await expect(page.locator('.reader-title')).toContainText('First paper on fracture')
     } finally {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type JobRepositoryPort, type JobCheckpoint } from '../../src/platform/jobs/core/jobs'
 import { type Job } from '../../src/platform/jobs/core/jobs'
 import { JobScheduler } from '../../src/platform/jobs/main/jobScheduler'
@@ -83,6 +83,38 @@ describe("jobScheduler", () => {
   }
 
   describe('JobScheduler lifecycle', () => {
+    it('claims a newly unblocked translation immediately even if parse finishes during the first poll', async () => {
+      const parse = runningJob()
+      const translation: Job = { ...parse, kind: 'translate', id: 'translate-1', dependsOnJobId: parse.id }
+      const claims: string[] = []
+      const completed: string[] = []
+      const repository = repositoryWith({
+        recoverExpired: () => [],
+        claimBatch: ({ kind }) => {
+          const job = kind === 'parse' ? parse : translation
+          if (claims.includes(job.id) || (kind === 'translate' && !completed.includes(parse.id))) return []
+          claims.push(job.id)
+          return [job]
+        },
+        complete: ({ jobId }) => {
+          completed.push(jobId)
+          return { ...(parse.id === jobId ? parse : translation), status: 'succeeded' }
+        }
+      })
+      const scheduler = new JobScheduler(repository, {
+        leaseOwner: 'scheduler-test', parseAggregationWindowMs: 0, pollIntervalMs: 60_000,
+        runners: {
+          parse: { run: async () => ({ status: 'succeeded' }) },
+          translate: { run: async () => ({ status: 'succeeded' }) }
+        }
+      })
+      try {
+        await scheduler.start()
+        await vi.waitFor(() => expect(completed).toEqual([parse.id, translation.id]))
+        expect(claims).toEqual([parse.id, translation.id])
+      } finally { await scheduler.shutdown() }
+    })
+
     it('recovers expired leases on start without claiming when no runner is registered', async () => {
       let recoverCalls = 0
       let claimCalls = 0

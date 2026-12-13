@@ -8,7 +8,8 @@ export const cacheDocumentFigureRequestSchema = z.object({
   figureId: z.string().min(1).max(512),
   geometryKey: z.string().min(1).max(512),
   sourceRevision: z.string().length(64).optional(),
-  pngBase64: z.string().min(1).max(46 * 1024 * 1024).optional()
+  pngBytes: z.instanceof(Uint8Array).refine(data => data.byteLength > 0 &&
+    data.byteLength <= 32 * 1024 * 1024 && data.byteLength === data.buffer.byteLength).optional()
 }).strict()
 
 export type CacheDocumentFigureRequest = z.infer<typeof cacheDocumentFigureRequestSchema>

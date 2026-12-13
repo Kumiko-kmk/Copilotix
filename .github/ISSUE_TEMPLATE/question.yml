@@ -1,0 +1,25 @@
+name: 使用求助 · Question
+description: 安装、配置、阅读与文库管理 · Get help
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        可先查看[常见问题](https://github.com/Kumiko-kmk/Copilotix/wiki/FAQ)。这是公开页面，请勿提交凭据、私有文件或完整日志。
+        This page is public. Remove credentials and private content.
+  - type: input
+    id: environment
+    attributes:
+      label: 操作系统、完整版或 Lite、版本号 · Environment
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 想完成什么，在哪一步遇到问题 · What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已经尝试的操作 · What have you tried?

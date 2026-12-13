@@ -11,29 +11,40 @@ export default defineConfig(({ command, mode }) => {
   return {
     main: {
       define,
-      build: { outDir: `${outRoot}/main`, rollupOptions: { input: { index: resolve('src/app/main/index.ts') } } },
+      build: { minify: 'esbuild', outDir: `${outRoot}/main`, rollupOptions: { input: { index: resolve('src/app/main/index.ts') } } },
       plugins: [
         externalizeDepsPlugin({
           // zod is bundled (tree-shaken) like in preload, so it does not ship in app.asar.
-          exclude: ['p-queue', 'remark-gfm', 'remark-math', 'remark-parse', 'remark-stringify', 'unified', 'uuid', 'zod']
+          exclude: ['archiver', 'extract-zip', 'parse5', 'p-queue', 'remark-gfm', 'remark-math', 'remark-parse', 'remark-stringify', 'unified', 'uuid', 'zod']
         })
       ],
       resolve: { alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } }
     },
     preload: {
-      build: { outDir: `${outRoot}/preload`, rollupOptions: { input: { index: resolve('src/app/preload/index.ts') } } },
+      build: { minify: 'esbuild', outDir: `${outRoot}/preload`, rollupOptions: { input: { index: resolve('src/app/preload/index.ts') } } },
       plugins: [externalizeDepsPlugin({ exclude: ['zod'] })],
       resolve: { alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } }
     },
     renderer: {
       root: resolve('src/app/renderer'),
       define,
-      build: { outDir: resolve(`${outRoot}/renderer`), rollupOptions: { input: { index: resolve('src/app/renderer/index.html') } } },
+      build: { minify: 'esbuild', outDir: resolve(`${outRoot}/renderer`), rollupOptions: { input: { index: resolve('src/app/renderer/index.html') } } },
       // rehype-katex and the imported stylesheet must use the same KaTeX DOM contract.
       resolve: { dedupe: ['katex'], alias: { '@app': resolve('src/app'), '@platform': resolve('src/platform'), '@features': resolve('src/features') } },
       // The paper archive embeds its cassette model with `?inline`.
       assetsInclude: ['**/*.glb'],
-      plugins: [react()]
+      plugins: [react(), {
+        name: 'electron-katex-fonts',
+        enforce: 'pre',
+        apply: 'build',
+        transform(css, id) {
+          if (!id.endsWith('/katex/dist/katex.min.css')) return
+          // Chromium uses the first face. Only remove legacy encodings when
+          // all three paths refer to the very same family, weight and style.
+          const formats = /(url\((fonts\/KaTeX_[\w-]+)\.woff2\) format\("woff2"\)),url\(\2\.woff\) format\("woff"\),url\(\2\.ttf\) format\("truetype"\)/gu
+          return css.replace(formats, '$1')
+        }
+      }]
     }
   }
 })

@@ -11,7 +11,7 @@ import WindowControls from './WindowControls'
 import { isMacDesktop } from './desktopPlatform'
 import { useAppData } from './useAppData'
 import { useGuardedViews } from './useGuardedViews'
-import { DecoratedHomePage, TutorialPage, type DocumentListCache, loadLibraryCategories, requestLibraryFocus, ACTIVE_STATUSES } from '@features/library/renderer'
+import { DecoratedHomePage, TutorialPage, type DocumentListCache, loadLibraryCategories, requestLibraryFocus, useImportCovers, ACTIVE_STATUSES } from '@features/library/renderer'
 
 const ReaderPage = React.lazy(loadReaderPage)
 const SettingsPage = React.lazy(loadSettingsPage)
@@ -35,6 +35,7 @@ export default function App(): React.JSX.Element {
   const { settingsQuery, documentsQuery, settings, documents, mergeImported, onSettingsSaved } = useAppData()
   // The home progress card: papers imported in this session plus any still processing, until dismissed.
   const [recentImportIds, setRecentImportIds] = React.useState<readonly string[]>([])
+  const coverSlot = useImportCovers(view.name, recentImportIds, documents)
   const [dismissedProgressIds, setDismissedProgressIds] = React.useState<ReadonlySet<string>>(() => new Set())
   const progressDocuments = React.useMemo(() => documents.filter((document) =>
     !dismissedProgressIds.has(document.id) && (recentImportIds.includes(document.id) || ACTIVE_STATUSES.has(document.workflow.status))
@@ -93,7 +94,7 @@ export default function App(): React.JSX.Element {
         ) : null}
         {view.name === 'library' ? (
           <React.Suspense fallback={<div className="page-loading"><AppleLoader label="正在打开文库" /></div>}>
-            <LibraryPage insights={insights} loadCategories={loadLibraryCategories} documents={documents} onOpen={openFromLibrary} onCreate={() => requestViewChange({ name: 'new' })} />
+            <LibraryPage coverSlot={coverSlot} recentImportIds={recentImportIds} insights={insights} loadCategories={loadLibraryCategories} documents={documents} onOpen={openFromLibrary} onCreate={() => requestViewChange({ name: 'new' })} />
           </React.Suspense>
         ) : null}
         {view.name === 'tutorial' && settings ? <TutorialPage

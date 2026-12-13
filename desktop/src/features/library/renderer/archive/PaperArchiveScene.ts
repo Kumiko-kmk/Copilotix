@@ -35,7 +35,8 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { markDrawnInstances } from './archiveInstanceUploads'
+import { ArchiveFramePacer } from './archiveFramePacer'
+import { ArchiveInstanceLayout, markDrawnInstances } from './archiveInstanceUploads'
 import archiveShellUrl from './assets/archive-shell.glb?inline'
 import {
   ArchivePlaneMomentum,
@@ -88,10 +89,10 @@ export class PaperArchiveScene {
   private shelves: ArchiveShelf[] = []
   private memory = new Map<string, string>()
   private selected: ArchiveCell = { lane: 0, row: 0 }
-  /** Cells drawn this frame, in instance order; picking maps instance ids through it. */
+  /** Candidate cells for box picking, including cards clipped just outside the viewport. */
   private drawn: ArchiveCell[] = Array.from({ length: POOL_SIZE }, () => ({ lane: 0, row: 0 }))
   private drawnCount = 0
-  /** Base positions of the drawn cards, for box picking without a triangle raycast. */
+  /** Base positions in pick order, independent of the visible instance count. */
   private readonly drawnPositions = new Float32Array(POOL_SIZE * 3)
 
   // Track position of the camera over the plane, in cell units.
@@ -127,7 +128,7 @@ export class PaperArchiveScene {
   private lastVsync = 0
   private lastPresented = 0
   private vsyncDeltas: number[] = []
-  private vsyncIndex = 0
+  private readonly framePacer = new ArchiveFramePacer()
   private justWoke = true
   private resolutionScale = 1
   private lateFrames = 0
@@ -345,6 +346,7 @@ export class PaperArchiveScene {
   }
 
   private readonly heroBounds = new Box3()
+  private readonly instances = new ArchiveInstanceLayout()
   private readonly frameCamera = new PerspectiveCamera(3, 1, 1, 200)
   private readonly frameCorner = new Vector3()
   private readonly frameOrigin = new Vector3()
@@ -410,8 +412,11 @@ export class PaperArchiveScene {
         .replace('#include <emissivemap_fragment>', [
           '#include <emissivemap_fragment>',
           'float scanDistance = paperArchiveEdge() - paperArchiveFront();',
-          // A sharp line with a soft glow trailing into the frost.
-          'float scanLine = (exp(-pow(scanDistance / 0.011, 2.0)) + 0.32 * exp(-pow(scanDistance / 0.07, 2.0))) * step(0.001, uReveal) * step(uReveal, 0.999);',
+          // GLSL pow(x, 2.0) is undefined for x < 0. ANGLE/Metal can yield
+          // NaN across the frosted side, even when the scan is multiplied by zero.
+          'vec2 scanOffset = scanDistance / vec2(0.011, 0.07);',
+          'vec2 scanGlow = exp(-(scanOffset * scanOffset));',
+          'float scanLine = (scanGlow.x + 0.32 * scanGlow.y) * step(0.001, uReveal) * step(uReveal, 0.999);',
           'totalEmissiveRadiance += uScanColor * scanLine * 1.6;'
         ].join('\n'))
     }
@@ -1014,7 +1019,9 @@ export class PaperArchiveScene {
   /** Diagnostics for testers (Ctrl+Shift+F on the archive page). */
   getStats(): { fps: number; pixelRatio: number; resolutionScale: number; drawn: number; triangles: number; gpu: string } {
     const now = performance.now()
-    const recent = this.presentedTimes.filter((time) => now - time <= 1000)
+    // Count (now - 1 s, now]. Fractional refresh periods can round a
+    // one-second span just below 1000 ms and count both endpoints.
+    const recent = this.presentedTimes.filter((time) => Math.round((now - time) * 1000) < 1_000_000)
     const gl = this.renderer.getContext()
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
     return {
@@ -1070,7 +1077,8 @@ export class PaperArchiveScene {
     // vsync while dragging or hovering and stalled the GPU).
     this.frame = -1
     if (this.disposed) return
-    // Pace to ~60 fps: on 120/144 Hz displays only every second vsync is drawn.
+    // Estimate refresh for the existing resolution policy only. A single
+    // short interval must not make us skip later, already late frames.
     if (!this.justWoke) {
       const delta = now - this.lastVsync
       if (delta > 1 && delta < 100) {
@@ -1081,11 +1089,10 @@ export class PaperArchiveScene {
     this.lastVsync = now
     const period = this.vsyncDeltas.length ? Math.min(...this.vsyncDeltas) : TARGET_FRAME_MS
     const stride = Math.max(1, Math.round(TARGET_FRAME_MS / period))
-    if (!this.justWoke && ++this.vsyncIndex < stride) {
+    if (!this.framePacer.due(now, this.justWoke)) {
       this.frame = requestAnimationFrame(this.tick)
       return
     }
-    this.vsyncIndex = 0
     const continuous = !this.justWoke
     const elapsedMs = continuous ? now - this.lastPresented : TARGET_FRAME_MS
     this.justWoke = false
@@ -1394,7 +1401,9 @@ export class PaperArchiveScene {
     this.updateCamera()
 
     const fogFar = (this.scene.fog as Fog).far
-    let count = 0
+    const diffuser = this.surfaces.get('Optical_Diffuser')
+    this.pickCount = 0
+    this.instances.reset()
     // The overview sees a wider area straight down; the array keeps its own radii.
     const laneRadius = this.overview.value > 0 ? OVERVIEW_LANE_RADIUS : LANE_RADIUS
     const rowRadius = this.overview.value > 0 ? OVERVIEW_ROW_RADIUS : ROW_RADIUS
@@ -1415,21 +1424,22 @@ export class PaperArchiveScene {
 
         const lift = this.pose(lane, row, x, z, scan)
         this.matrix.compose(this.position, this.rotation, this.scale)
-        cover.setMatrixAt(count, this.matrix)
+        this.recordDrawn(this.pickCount++, lane, row, this.position)
+        const slotIndex = this.instances.append(cover.instanceMatrix, this.matrix, this.heroBounds, this.frustum)
+        if (slotIndex < 0) continue
         this.tint.copy(this.palette.card).lerp(this.palette.cardSelected, Math.min(1, lift / PREVIEW_LIFT))
-        cover.setColorAt(count, this.tint)
+        cover.setColorAt(slotIndex, this.tint)
         const paper = shelf ? shelf.papers[wrap(row, shelf.papers.length)] ?? null : null
-        index?.setColorAt(count, this.palette.index.get(indexTone(paper))!)
-        this.recordDrawn(count, lane, row, this.position)
-        count++
+        index?.setColorAt(slotIndex, this.palette.index.get(indexTone(paper))!)
       }
     }
+    const count = this.instances.visible
     this.drawnCount = count
     for (const mesh of this.surfaces.values()) mesh.count = count
+    const shadowCount = this.instances.commit(cover.instanceMatrix)
+    if (diffuser) diffuser.count = shadowCount
     // The hero is not an instance, but it stays pickable after the instances.
-    this.pickCount = count
-    if (heroActive && count < POOL_SIZE) this.recordDrawn(this.pickCount++, selected.lane, selected.row, this.heroPosition)
-    markDrawnInstances(cover.instanceMatrix, count)
+    if (heroActive && this.pickCount < POOL_SIZE) this.recordDrawn(this.pickCount++, selected.lane, selected.row, this.heroPosition)
     markDrawnInstances(cover.instanceColor, count)
     markDrawnInstances(index?.instanceColor, count)
   }
