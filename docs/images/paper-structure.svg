@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="heading description" viewBox="0 0 1280 780" width="1280" height="780">
+  <title id="heading">论文 PDF 结构解析与来源定位</title>
+  <desc id="description">PDF 由 MinerU 解析为 Markdown、图片和版面映射。阅读器依据页码、坐标与图注保留成组子图，并支持返回 PDF 核对。</desc>
+  <defs>
+    <linearGradient id="blue"><stop stop-color="#e6f4ff"/><stop offset="1" stop-color="#cde7ff"/></linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fafcff"/><stop offset="1" stop-color="#edf7ff"/></linearGradient>
+    <linearGradient id="rack"><stop stop-color="#15587d"/><stop offset="1" stop-color="#082552"/></linearGradient>
+    <marker id="arrow" refX="6" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 7 4 0 8Z" fill="#0089e4"/></marker>
+    <style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif;fill:#082452} .mono{font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace} .muted{fill:#345879} .math{font-family:Georgia,"Times New Roman",serif;font-style:italic} .white{fill:#fff} .number{fill:#0078cc}</style>
+  </defs>
+  <rect x="0" y="0" width="1280" height="780" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+  <text x="640" y="62" font-weight="800" font-size="43" text-anchor="middle">论文 PDF 结构解析与来源定位</text>
+
+  <!-- PDF · two panels, one caption -->
+  <g>
+  <rect x="38" y="99" width="266" height="48" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="171" y="131.75" font-weight="650" font-size="25" text-anchor="middle">原始论文  ·  PDF</text>
+  <rect x="77" y="189" width="221" height="295" rx="2" fill="#e9f3fb" stroke="#50739a" stroke-width="2"/>
+  <rect x="59" y="175" width="221" height="295" rx="2" fill="#f5faff" stroke="#2d547e" stroke-width="2"/>
+  <rect x="41" y="161" width="221" height="295" rx="2" fill="#fff" stroke="#0a2d5c" stroke-width="2"/>
+  <text x="151" y="197" font-weight="700" font-size="18" text-anchor="middle" class="math">Learning from Data</text>
+  <rect x="57" y="213" width="189" height="5" rx="2" fill="#96afbf" stroke="none" stroke-width="2"/>
+  <rect x="57" y="223" width="189" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="57" y="233" width="189" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="57" y="243" width="129" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <text x="151" y="283" font-weight="500" font-size="22" text-anchor="middle" class="math">L(θ) = ∑ ℓ( yᵢ , ŷᵢ )</text>
+  <rect x="57" y="300" width="189" height="5" rx="2" fill="#96afbf" stroke="none" stroke-width="2"/>
+  <rect x="57" y="310" width="129" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <g transform="translate(57 332) scale(0.758 0.780)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 62L28 46 41 42 49 30 63 36 80 23 97 20 108 11" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 65L25 57 41 49 51 46 62 48 78 35 94 32 108 23" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <g transform="translate(155 332) scale(0.758 0.780)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 17L30 31 41 35 58 48 68 42 79 52 107 59" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 27L31 40 43 47 56 46 77 56 89 54 108 64" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <text x="151" y="426" font-weight="500" font-size="18" text-anchor="middle" class="math">Fig. 2   Train &amp; test</text>
+  </g>
+
+  <!-- MinerU · preserve formulas and tables -->
+  <g>
+  <path d="M302 314 H355" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="365" y="176" width="241" height="269" rx="16" fill="url(#sheet)" stroke="#2496e4" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="486" y="222" font-weight="800" font-size="35" text-anchor="middle">MinerU</text>
+  <text x="486" y="256" font-weight="550" font-size="23" text-anchor="middle">在线解析服务</text>
+  <rect x="410" y="281" width="151" height="33" rx="7" fill="url(#rack)" stroke="none" stroke-width="2"/>
+  <circle cx="431" cy="297" r="5" fill="#b4f4ff"/>
+  <path d="M509 294h35m-35 7h35" fill="none" stroke="#b4f4ff" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="410" y="320" width="151" height="33" rx="7" fill="url(#rack)" stroke="none" stroke-width="2"/>
+  <circle cx="431" cy="336" r="5" fill="#b4f4ff"/>
+  <path d="M509 333h35m-35 7h35" fill="none" stroke="#b4f4ff" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="410" y="359" width="151" height="33" rx="7" fill="url(#rack)" stroke="none" stroke-width="2"/>
+  <circle cx="431" cy="375" r="5" fill="#b4f4ff"/>
+  <path d="M509 372h35m-35 7h35" fill="none" stroke="#b4f4ff" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M486 394v17m-54 0h108" fill="none" stroke="#15587d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M607 314 H638 V198 M638 314 V406" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M638 198h39" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M638 406h39" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <circle cx="638" cy="314" r="5" fill="#0089e4"/>
+  </g>
+
+  <!-- Markdown + provenance and original assets -->
+  <g>
+  <rect x="687" y="101" width="311" height="200" rx="12" fill="#fff" stroke="#1e5987" stroke-width="2"/>
+  <rect x="698" y="112" width="289" height="43" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="842.5" y="141.9" font-weight="650" font-size="24" text-anchor="middle">Markdown 正文</text>
+  <text x="712" y="186" font-weight="650" font-size="21" text-anchor="start">#  结果与讨论</text>
+  <rect x="712" y="201" width="247" height="5" rx="2" fill="#96afbf" stroke="none" stroke-width="2"/>
+  <rect x="712" y="211" width="247" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="712" y="221" width="168" height="5" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <text x="712" y="262" font-weight="500" font-size="24" text-anchor="start" class="math">L(θ) = ∑ ℓ( yᵢ , ŷᵢ )</text>
+  <rect x="1021" y="101" width="222" height="200" rx="12" fill="#fff" stroke="#1e5987" stroke-width="2"/>
+  <rect x="1032" y="112" width="200" height="43" rx="10" fill="#d7f2f1" stroke="none" stroke-width="2"/>
+  <text x="1132" y="141.9" font-weight="650" font-size="24" text-anchor="middle">图片资源</text>
+  <g transform="translate(1095 167) scale(1.008 1.049)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 17L30 31 41 35 58 48 68 42 79 52 107 59" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 27L31 40 43 47 56 46 77 56 89 54 108 64" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <g transform="translate(1047 194) scale(1.033 1.085)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 62L28 46 41 42 49 30 63 36 80 23 97 20 108 11" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 65L25 57 41 49 51 46 62 48 78 35 94 32 108 23" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <rect x="687" y="324" width="556" height="160" rx="12" fill="url(#sheet)" stroke="#2189d8" stroke-width="2"/>
+  <text x="965" y="362" font-weight="650" font-size="25" text-anchor="middle">版面与内容块映射</text>
+  <rect x="711" y="381" width="158" height="43" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="790" y="410.2" font-weight="650" font-size="22" text-anchor="middle">页码</text>
+  <rect x="885" y="381" width="158" height="43" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="964" y="410.2" font-weight="650" font-size="22" text-anchor="middle">坐标框</text>
+  <rect x="1059" y="381" width="158" height="43" rx="10" fill="url(#blue)" stroke="none" stroke-width="2"/>
+  <text x="1138" y="410.2" font-weight="650" font-size="22" text-anchor="middle">内容块 ID</text>
+  <text x="965" y="459" font-weight="500" font-size="21" text-anchor="middle" class="mono">layout.json  +  block_list.json</text>
+  <path d="M964 485v36" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Reader · multi-panel layout and source navigation -->
+  <g>
+  <rect x="33" y="531" width="1210" height="217" rx="16" fill="#fbfdff" stroke="#2496e4" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="226" y="577" font-weight="650" font-size="26" text-anchor="middle">识别同一组子图</text>
+  <g transform="translate(111 597) scale(0.900 0.878)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 62L28 46 41 42 49 30 63 36 80 23 97 20 108 11" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 65L25 57 41 49 51 46 62 48 78 35 94 32 108 23" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <g transform="translate(232 597) scale(0.900 0.878)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 17L30 31 41 35 58 48 68 42 79 52 107 59" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 27L31 40 43 47 56 46 77 56 89 54 108 64" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <text x="226" y="714" font-weight="500" font-size="21" text-anchor="middle" class="muted">(a)  训练　　(b)  测试</text>
+  <path d="M371 638h64" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <text x="628" y="577" font-weight="650" font-size="26" text-anchor="middle">保留整组与图注</text>
+  <rect x="504" y="593" width="249" height="120" rx="8" fill="#fff" stroke="#1388dc" stroke-width="2" stroke-dasharray="5 4"/>
+  <g transform="translate(515 602) scale(0.900 0.854)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 62L28 46 41 42 49 30 63 36 80 23 97 20 108 11" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 65L25 57 41 49 51 46 62 48 78 35 94 32 108 23" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <g transform="translate(635 602) scale(0.900 0.854)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 17L30 31 41 35 58 48 68 42 79 52 107 59" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 27L31 40 43 47 56 46 77 56 89 54 108 64" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <text x="628" y="700" font-weight="500" font-size="20" text-anchor="middle">图 2　训练与测试</text>
+  <path d="M811 638h63" fill="none" stroke="#0089e4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <rect x="919" y="560" width="119" height="158" rx="1" fill="#fff" stroke="#2a557b" stroke-width="2"/>
+  <rect x="931" y="574" width="96" height="4" rx="2" fill="#96afbf" stroke="none" stroke-width="2"/>
+  <rect x="931" y="582" width="96" height="4" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="931" y="590" width="96" height="4" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="931" y="598" width="65" height="4" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="926" y="612" width="105" height="59" rx="3" fill="#e0f2ff" stroke="#1581ce" stroke-width="2" stroke-dasharray="4 3"/>
+  <g transform="translate(931 620) scale(0.375 0.451)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 62L28 46 41 42 49 30 63 36 80 23 97 20 108 11" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 65L25 57 41 49 51 46 62 48 78 35 94 32 108 23" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <g transform="translate(981 620) scale(0.375 0.451)">
+  <rect x="0" y="0" width="120" height="82" rx="3" fill="#f8fcff" stroke="#8aafcd" stroke-width="1.4"/>
+  <path d="M12 47H112 M12 25H112" fill="none" stroke="#d1e2ef" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 8V70H112" fill="none" stroke="#284b71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 17L30 31 41 35 58 48 68 42 79 52 107 59" fill="none" stroke="#087bd2" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 27L31 40 43 47 56 46 77 56 89 54 108 64" fill="none" stroke="#d17832" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+  </g>
+  <rect x="931" y="681" width="96" height="3" rx="2" fill="#96afbf" stroke="none" stroke-width="2"/>
+  <rect x="931" y="688" width="96" height="3" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <rect x="931" y="695" width="65" height="3" rx="2" fill="#c1d0df" stroke="none" stroke-width="2"/>
+  <text x="1140" y="616" font-weight="650" font-size="25" text-anchor="middle">定位原页</text>
+  <text x="1140" y="660" font-weight="500" font-size="22" text-anchor="middle" class="muted">核对细节</text>
+  </g>
+</svg>

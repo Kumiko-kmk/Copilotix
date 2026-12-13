@@ -1,32 +1,49 @@
-name: 🐛 Bug report
-description: Report a Copilotix desktop problem
+name: 缺陷报告 · Bug report
+description: 说明故障、复现步骤和预期结果 · Report unexpected behavior
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Please remove API keys and private document content from attachments.
-  - type: input
-    id: version
+      value: |
+        这是公开反馈。请移除密钥、带签名的 URL、个人路径和私有论文内容。安全问题请用[私密报告](https://github.com/Kumiko-kmk/Copilotix/security/advisories/new)。
+        This issue is public. Redact credentials and private material. Use a synthetic or public sample.
+  - type: dropdown
+    id: platform
     attributes:
-      label: Copilotix version
-      placeholder: "1.0.0"
+      label: 系统与版本分支 · Platform and edition
+      options:
+        - Windows x64 · 完整版
+        - Windows x64 · Lite
+        - macOS Apple silicon · 完整版
+        - 其他开发环境 · Other
     validations:
       required: true
   - type: input
-    id: windows
+    id: version
     attributes:
-      label: Windows version
+      label: 系统版本与 Copilotix 版本 · OS and app versions
+      description: 若使用开发构建，请提供提交短哈希或 Actions 运行链接。
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to reproduce
-      description: Include expected and actual behavior. For parser issues, attach only a document you may share.
+      label: 复现步骤 · Steps to reproduce
+      description: 涉及论文时请注明页数、分栏、页段并行开关及所用服务。无需提供密钥。
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 预期与实际表现 · Expected and actual results
+      description: 性能问题请注明起止动作、各阶段耗时及是否每次出现。
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Logs and screenshots
-      description: Remove tokens, personal information and confidential documents.
+      label: 脱敏材料 · Redacted evidence
+      description: 可附局部截图、公开示例或最小复现。请勿上传文库、结果 ZIP 或未经处理的完整日志。

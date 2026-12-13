@@ -20,7 +20,7 @@ Copilotix-<版本>-win-x64/
 
 安装精灵允许选择安装位置。“创建桌面图标”默认勾选，可取消；开始菜单也提供 Copilotix 启动入口。安装后使用这些入口启动。安装目录包含完整 Electron 运行文件，不要单独搬走 `Copilotix.exe`。
 
-首次启动后在「设置 → 服务连接」配置 MinerU Token，测试连接并保存。解析与翻译服务的配置和使用教程见 [README](../README.md#api-keys)。
+首次启动后在「设置 → 服务连接」配置 MinerU Token，测试连接并保存。解析与翻译服务的配置和使用教程见 [服务配置](wiki/Service-Setup.md)。
 
 ## 位置与个人数据
 

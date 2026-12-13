@@ -25,7 +25,7 @@ Supervisor 拒絕故障中的請求、重綁代理，重啟退避 250ms／1s／4
 
 ## 持久化與原子性
 
-- userData：`%APPDATA%\Copilotix-Translation-v2`；DB：`copilotix-desktop-v2.sqlite3`。
+- 完整版 userData 位於 Windows `%APPDATA%\Copilotix-Translation-v2` 或 macOS `~/Library/Application Support/Copilotix-Translation-v2`，資料庫為 `copilotix-desktop-v2.sqlite3`。Lite 另用 `Copilotix-Lite` 與獨立憑據命名空間。
 - 文獻：`<outputRoot>/documents-v2/<UUID>/`，含 original.pdf、full.md、full.zh-CN.md、layout.json、block_list.json、content_list.json、images 及各功能產物；顯示名不是目錄身份。
 - DatabaseSync、WAL、foreign_keys、STRICT；schema_migrations 的 version／name／checksum 不可修改歷史。遷移前快照，待執行遷移同一事務、錯誤回滾，高於程式版本的 DB 拒絕開啟。不得合入舊 RAG demo schema。
 - PathPolicy 同時驗 lexical 與 real containment，拒絕 NUL、絕對／越界路徑、symlink／junction 與不安全檔案；renderer 經受控 copilotix-asset ID 讀資源。
@@ -36,6 +36,10 @@ Supervisor 拒絕故障中的請求、重綁代理，重啟退避 250ms／1s／4
 作業持久化 queue／lease owner／heartbeat／checkpoint CAS，同文檔 parse／translate 不重複活躍；崩潰按 lease 恢復並有界重試。網路暫時錯誤可重試，協定錯誤不可；人工重試重置失敗塊、保留完成塊。維護／退出先取消並等待聊天落盤。
 
 PDF 導入上限 200MiB，串流 hash／複製、不改原檔。可選跳過首頁重寫上限 64MiB，單頁／加密失敗回 CORE_PDF_REWRITE_FAILED。Main 提取暫定命名並 checkpoint；解析後只能替換未經使用者覆寫的標題。正式只支持 PDF；未來 Markdown 導入須顯式 sourceFormat、回填舊資料並走獨立 canonical artifact，不長期猜副檔名。
+
+單篇導入可選 `parallelParsing`，舊請求省略時沿用整篇。Utility 以 `compute:parser-range-count` 和 `compute:assemble-parser-ranges` 核對原稿及分段結果，只透過 RPC 回傳頁數或驗證狀態。Main 保留批次識別與階段，不持久化簽名網址。不得提交沒有完整接縫證據的部分結果。恢復與回退見 [parsing](../desktop/src/features/parsing/README.md)。
+
+`documents:cache-figure` 只在應用內部的 Renderer → Main 通道接收最多 32 MiB 的獨立 PNG 位元組，檢查來源、幾何、尺寸及格式。Main、Preload、Renderer 一起升級，不改 Core RPC 限額與既有圖片檔案。見 [reader](../desktop/src/features/reader/README.md#圖像資源與記憶體)。
 
 Parser Token 只送固定 API origin，不送預簽名上傳來源。下載 ZIP 在受控 staging 防穿越、歸一化、驗 hash 後發布；layout 頁碼由共用 normalizer 統一零基。翻譯分塊、表格 ID、重試、編輯與導出見 [Markdown 契約](MARKDOWN_FORMAT_ZH.md) 及 translation README。
 

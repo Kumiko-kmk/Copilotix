@@ -4,19 +4,21 @@
 
 **读论文，也读懂论文。**
 
-[下载完整版](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-v1.3.0) · [下载 Lite 1.0](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-lite-v1.0.0) · [使用指南](https://github.com/Kumiko-kmk/Copilotix/wiki) · [反馈](https://github.com/Kumiko-kmk/Copilotix/issues)
+[Windows 完整版](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-v1.3.0) · [Windows Lite](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-lite-v1.0.0) · [macOS 测试指南](docs/MACOS_ACCEPTANCE_ZH.md) · [使用指南](https://github.com/Kumiko-kmk/Copilotix/wiki) · [反馈](https://github.com/Kumiko-kmk/Copilotix/issues/new/choose)
 
-Windows x64 · 简体中文 · 本地文库 · 中英对照 · AI 问答
+[![Windows 构建](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-windows.yml/badge.svg?branch=master)](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-windows.yml)
+[![macOS 构建](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-macos.yml/badge.svg?branch=master)](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-macos.yml)
+[![Lite 构建](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-lite-windows.yml/badge.svg?branch=master)](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-lite-windows.yml)
 
 </div>
 
-Copilotix 把 PDF 解析、翻译、阅读与整理放在同一张桌面。展开论文档案，打开原文与中文对照，留下批注，带着段落和图片继续提问。
+Copilotix 是一款面向科研论文的桌面阅读工具。导入 PDF，先从档案了解论文的背景、结论与局限，再对照原文、译文和图表核实细节。批注、对话与文库保存在本机。
 
 ## 从文库走进论文
 
 ![完整版文库浏览](docs/images/demos/2-library-browse.gif)
 
-分类浏览、标题搜索、封面图组与结构化档案，让每篇论文都有清晰的入口。
+用标题或文件名搜索论文。展开档案可查看摘要、背景、结论和讨论，点击封面即可进入阅读。
 
 ![完整版档案展开](docs/images/demos/3-archive-detail.gif)
 
@@ -37,6 +39,12 @@ Copilotix 把 PDF 解析、翻译、阅读与整理放在同一张桌面。展�
 
 </details>
 
+## 一组子图如何对应到 PDF
+
+![PDF 经 MinerU 解析为正文和图片，阅读器用版面、图注和块映射识别子图并定位原页](docs/images/paper-structure.svg)
+
+阅读器结合栏宽、子图的行列位置和图注，尽量还原双栏、跨栏和上下排列的图组。遇到正文隔断、坐标冲突或归属不明时，保留解析图片供核对。点选已定位的内容块，可回到 PDF 对应位置。
+
 ## 选择你的工作台
 
 | | 完整版 | Lite 1.0 |
@@ -47,19 +55,32 @@ Copilotix 把 PDF 解析、翻译、阅读与整理放在同一张桌面。展�
 | 设置 | 多密钥与模型配置 | 服务、存储、外观 |
 | 安装 | 独立程序与数据 | 独立程序与数据，可并存 |
 
-[完整版下载](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-v1.3.0) · [Lite 1.0 下载](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-lite-v1.0.0) · [Lite 更新说明](docs/releases/lite/1.0.0.zh-CN.md)
+**Windows x64** 可下载[完整版 1.3.0](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-v1.3.0) 或 [Lite 1.0](https://github.com/Kumiko-kmk/Copilotix/releases/tag/desktop-lite-v1.0.0)。两个版本使用独立文库和凭据。[Lite 更新说明](docs/releases/lite/1.0.0.zh-CN.md)
+
+**macOS · Apple silicon** 的完整版目前提供[开发测试构建](https://github.com/Kumiko-kmk/Copilotix/actions/workflows/desktop-macos.yml)。DMG、ZIP 和校验值随成功的 CI 运行提供。构建采用本地临时签名，尚未通过 Apple 公证。请按[真机验收指南](docs/MACOS_ACCEPTANCE_ZH.md)核对来源与摘要。
 
 ## 开始使用
 
-1. 下载 `setup.exe`，按向导安装。
-2. 配置 MinerU Token，以及模型 API Key 或本机 Codex。
-3. 导入 PDF，开始对照阅读。
+1. 按平台[安装应用](https://github.com/Kumiko-kmk/Copilotix/wiki/Installation-and-Upgrade)，在「设置 → 文件存储」确认文库位置。
+2. 在「服务连接」配置 MinerU Token 和模型 API Key，或连接本机 Codex。测试连接、保存并在模型设置中确认启用的服务。
+3. 选择一份可以上传的 PDF，确认处理方式后开始解析。译文与档案会在解析后并行生成。可从文库进入阅读器查看进度。
 
-资料保存在本地，密钥使用 Windows 凭据存储。解析与 AI 功能连接你配置的服务。两版可通过导出／导入转移文献，分别配置密钥。
+主分支对单篇 8–30 页且不超过 8 MiB 的 PDF 提供「按页段并行解析」。开启后会将同一 PDF 向 MinerU 上传两次或三次，重叠页增加服务用量。拼接校验不通过时会重新按整篇解析。取消勾选即可只提交一次。实际耗时也受网络、服务排队和模型响应影响。
 
-[第一篇论文](https://github.com/Kumiko-kmk/Copilotix/wiki/First-Paper) · [服务配置](https://github.com/Kumiko-kmk/Copilotix/wiki/Service-Setup) · [阅读工作台](https://github.com/Kumiko-kmk/Copilotix/wiki/Reader-Workbench) · [数据与备份](docs/LIBRARY_MANAGEMENT_ZH.md)
+[第一篇论文](https://github.com/Kumiko-kmk/Copilotix/wiki/First-Paper) · [服务配置](https://github.com/Kumiko-kmk/Copilotix/wiki/Service-Setup) · [阅读工作台](https://github.com/Kumiko-kmk/Copilotix/wiki/Reader-Workbench) · [常见问题](https://github.com/Kumiko-kmk/Copilotix/wiki/FAQ)
 
-## 项目结构
+## 本地资料与分享
+
+![原稿、正文、译文和档案按文献存储，结果 ZIP 和应用数据库的范围不同](docs/images/paper-files.svg)
+
+- **处理前** 请确认文献允许上传。PDF 发给 MinerU，翻译、档案和问答使用所选服务。凭据保存在 macOS 钥匙串或 Windows 凭据管理器中。
+- **分享前** 请检查结果 ZIP 中的原稿、问答、草稿、选区和笔记。只分享正文时，可另存 Markdown 和关联图片。
+- **换电脑前** 在文档库管理中创建[完整备份](docs/LIBRARY_MANAGEMENT_ZH.md)，保留清单、数据库与文献目录。迁移后重新配置凭据。
+
+## 开发与贡献
+
+<details>
+<summary>查看进程、文档模型与模型调用架构</summary>
 
 ### 进程与职责
 
@@ -71,15 +92,17 @@ React 负责交互，Main 管理窗口、权限与模型请求，Utility 拥有 
 
 ![文档来源、基础模型、版本化快照与内容消费者](docs/images/architecture-document.png)
 
-原始内容、译文和用户编辑分别保留版本，组合为共享快照。阅读、翻译、问答、导出和档案沿用同一套块身份与映射；重新解析后只关联唯一匹配的内容。
+原始内容、译文和用户编辑分别保留版本，组合为共享快照。阅读、翻译、问答、导出和档案沿用同一套块身份与映射。重新解析后只关联唯一匹配的内容。
 
 ### 共享模型调用
 
 ![模型请求预算、连接健康状态与冷却后的单请求试探](docs/images/architecture-models.png)
 
-各功能保留自己的提示词，共享连接检查、排队预算与用量记录。故障连接进入冷却，后续请求快速跳过；恢复由新请求触发单次试探。
+各功能保留自己的提示词，共享连接检查、排队预算与用量记录。故障连接进入冷却，后续请求快速跳过。恢复由新请求触发单次试探。
 
-开发环境：**Node.js 24.19.0 · pnpm 11.19.0**。
+</details>
+
+开发环境使用 **Node.js 24.19.0 · pnpm 11.19.0**。
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -87,7 +110,7 @@ pnpm desktop:dev
 pnpm --dir desktop dev:lite
 ```
 
-[架构](docs/ARCHITECTURE_ZH.md) · [开发与测试](docs/DESKTOP_DEVELOPMENT_ZH.md) · [发布](docs/DESKTOP_RELEASE_ZH.md) · [贡献](AGENTS.md) · [图像来源](docs/images/README.md)
+[架构](docs/ARCHITECTURE_ZH.md) · [开发与测试](docs/DESKTOP_DEVELOPMENT_ZH.md) · [发布](docs/DESKTOP_RELEASE_ZH.md) · [参与贡献](CONTRIBUTING.md) · [社区准则](CODE_OF_CONDUCT.md) · [图像来源](docs/images/README.md)
 
 ## 许可与致谢
 

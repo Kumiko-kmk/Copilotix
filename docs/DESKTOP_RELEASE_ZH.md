@@ -26,16 +26,14 @@ runtime-file-times.mjs 只更新 staging runtime 時間戳，不改依賴、內�
 
 Windows CI 在单元测试与覆盖率之前串行准备 Electron，避免多个测试进程同时触发延迟下载。下载最多尝试 3 次；失败即停止，不重试测试、不放宽断言。安装包仍通过完整封装与安装验收。
 
-常規路徑：**PR 驗證 → 合併 → desktop-v* tag 全量驗收並發布**。移植整合分支 `port/macos-arm64-full` 的 push 同時執行 Windows 完整版全量驗收與 Lite 獨立安裝驗收，兩者均採用開發驗證封裝；只有版本 tag 觸發公開發布。其餘分支沿用 PR、tag push、手動調度；master 合併不再重跑 push CI，直接寫 master 須手動驗證。full_validation 留給大型重構／診斷／明確預演，普通版本不額外跑一輪。
+PR 及合併到 `master` 後均執行 Windows 完整版與 macOS 整合檢查，Lite 和跨平台文庫測試按工作流條件執行。`master` 的受影響範圍使用 push 前的 SHA。移植整合分支 `port/macos-arm64-full` 仍走 Windows 全量開發驗收。PR、分支和普通手動執行只保留 CI 產物。公開發行需要明確的版本 tag 並通過獨立門檻。
 
-- PR／普通手動：checks 跑 lint、typecheck、deps、受影響單測＋必跑安全集；3 個 e2e runner 並行 build 並選受影響 spec，每個單 worker。全局改動仍全量。僅受影響模式容許空分片，tag 全量不容許。
+- PR／普通手動：checks 跑 docs:check、lint、typecheck、deps、受影響單測＋必跑安全集；3 個 e2e runner 並行 build 並選受影響 spec，每個單 worker。全局改動仍全量。僅受影響模式容許空分片，tag 全量不容許。
 - 必需檢查仍叫 build，以 always() 等待 checks 與全部 e2e；只有兩者 success 才通過，取消／跳過／失敗均拒絕。publish 依賴此門檻及 e2e。回復調度須同步工作流與選擇器，不可僅移除依賴。
 - tag／full_validation：完整回歸與覆蓋率（第1片）、全部 E2E、checks 完整構建封裝、fuses／簽章／smoke、隔離安裝生命週期、下載解壓刪除、遠端資產數量與 hash。archive_diagnostic 僅專項診斷，不替代完整發布驗收。
 - 報告留7天：Copilotix-Windows-verification-reports 為封裝／安裝證據；Copilotix-Windows-e2e-reports-<n> 為 trace／截圖／HTML，第1片另含全量 JUnit／coverage；單測結果在 desktop/unit-test-results。
 
-**本地變更尚未遠端驗證**：actionlint 通過，實際 Playwright 收集 5+16+13=34、不重複遺漏；窄 smoke 0/2/0；bash 聚合16種組合只 success/success 成功。這不是新工作流的 Windows CI 通過證據。歷史基線：[1.3.0 PR](https://github.com/Kumiko-kmk/Copilotix/actions/runs/40508933803) 約15min、[tag](https://github.com/Kumiko-kmk/Copilotix/actions/runs/40513834352) 約8min18s，不承諾新調度固定耗時。
-
-失敗先看斷言、trace 與階段，只復核失敗 job。既往分別有產品狀態快取回歸、舊批量接口夾具、動畫 aria-busy 等待問題；為通過夾具而放寬封面門檻屬產品錯改，[仍待修復](DESKTOP_DEVELOPMENT_ZH.md#待验证事项)。一次備份通知／退出超時根因未證實，不能定性 GitHub 故障或加全局重試。軟體 WebGL 不代表真 GPU 性能，真服務／原生 wizard 與 opt-in 用例亦不由 CI 取代。維護 Actions 版本需審閱兼容後固定 SHA；branch protection 完整設定曾受 integration 403 限制，不據摘要推斷管理員繞過／審閱設定。
+變更工作流須驗證 YAML、actionlint、矩陣與受保護分支所需的 `build` 狀態，並以同一提交的實際 CI 結果驗收。第三方 Action 固定到提交，checkout 不保留憑據。失敗先看斷言、trace 與階段，禁止以重試或更改產品門檻掩蓋回歸。軟體 WebGL 結果不能代替實機 GPU 驗證。
 
 ### 版本、签章与公开发布
 
@@ -82,7 +80,7 @@ Lite 的版本由 `LITE_IDENTITY.version` 獨立管理（首版 1.0.0），elect
 
 維護者於 2026-11-08 明確授權 `desktop-lite-v1.0.0` 未簽章發布，僅在同名 tag 與 `COPILOTIX_UNSIGNED_LITE_RELEASE_TAG=desktop-lite-v1.0.0` 同時匹配時生效。例外允許 `NotSigned`，不接受損壞或無效簽章；安裝驗收與回下載 hash 檢查照常，發布後刪除例外變數。
 
-`desktop-lite-windows.yml` 對發布腳本／身份／Lite 發布說明的 PR 及手動調度產生驗收產物，完整單測覆蓋率、Lite Electron 流程、封裝與隔離安裝／升級／卸載全過後才上傳安裝包。Lite tag 在同樣門禁後發布；可信簽章仍依 CODE_SIGNING_POLICY，無本版本授權時不公開未簽章產物。發布只上傳 setup.exe，草稿回下載驗 hash／簽章後公開，保留完整版為 latest。完整工作流第 3 片也建構 Lite，避免其 E2E 因缺 bundle 被跳過。`test-installer-*` 其餘腳本只驗完整版的 GUID 與路徑。
+`desktop-lite-windows.yml` 對桌面程式、發布腳本及 Lite 發布說明等相關 PR、主分支與手動調度產生驗收產物，完整單測覆蓋率、Lite Electron 流程、封裝與隔離安裝／升級／卸載全過後才上傳安裝包。Lite tag 在同樣門禁後發布；可信簽章仍依 CODE_SIGNING_POLICY，無本版本授權時不公開未簽章產物。發布只上傳 setup.exe，草稿回下載驗 hash／簽章後公開，保留完整版為 latest。完整工作流第 3 片也建構 Lite，避免其 E2E 因缺 bundle 被跳過。`test-installer-*` 其餘腳本只驗完整版的 GUID 與路徑。
 
 ## 安裝、資料與許可邊界
 
@@ -96,7 +94,9 @@ appId、四 bundle、單實例與 userData 保持兼容。只裝當前使用者�
 
 在 ARM64 Mac 安装上述固定版本的 Node 和 pnpm，运行 `pnpm install --frozen-lockfile`、`pnpm desktop:build` 和 `node desktop/scripts/package-macos.mjs`。每次构建写入独立的 `desktop/dist-macos-*/artifacts/`。ZIP 保留 .app 的可执行权限、资源和符号链接。DMG 提供拖入 Applications 的安装入口。用 `shasum -a 256 -c SHA256SUMS.txt` 校验下载文件。
 
-macOS CI 在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。
+macOS 打包使用锁定的 Electron 运行时和原始应用图标。Main 与 Utility 在构建时打入适合内联的依赖，按需加载 PDF 操作及归档代码。外置运行时模块采用允许列表，保留原生 arm64 凭据模块、KaTeX 运行时、字体、示例和许可。ZIP 使用无损压缩，DMG 使用 ULMO。包内代码、资源、权限及原生模块均需随成品验证。
+
+macOS CI 先执行 typecheck、lint、依赖边界、全量单元测试和单 worker Electron 场景。覆盖窗口、图组、档案持久化、展开中间帧和公式。随后在原生 Apple Silicon 上检查 ad-hoc 签名、Electron fuses 与 Keychain 原生模块，挂载镜像后启动应用和 SQLite Utility，再从解压副本打开完整版教程页并保存截图。产物使用本地 ad-hoc 签名，没有 Developer ID 或 Apple 公证。CI 产物保留 14 天。
 
 ## 签名测试
 

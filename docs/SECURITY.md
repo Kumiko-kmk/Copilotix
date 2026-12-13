@@ -1,31 +1,11 @@
-# Security Policy
+# 安全反馈 · Security policy
 
-## Supported Versions
+如果发现可能泄露论文内容、凭据、私人笔记或其他安全问题，请通过 [GitHub 私密报告](https://github.com/Kumiko-kmk/Copilotix/security/advisories/new) 联系维护者。支持中文或英文。请勿在公开 Issue 或 PR 中描述未修复的安全问题。
 
-latest
+请提供系统、版本、安装来源、受影响的功能、复现条件和影响范围。请使用自制文件或公开示例，删除密钥、带签名的下载链接、用户名、绝对路径、会话内容及未公开资料。请勿附上真实文库备份或整篇结果 ZIP。密钥如果已经外泄，请立即在服务商处撤销并更新本机配置。
 
-## Reporting a Vulnerability
+## Reporting in English
 
-Please do not report security vulnerabilities through public GitHub issues.
+Use [Report a vulnerability](https://github.com/Kumiko-kmk/Copilotix/security/advisories/new) to reach the maintainers privately. We accept reports in English and Chinese. Keep details private while a fix is prepared.
 
-Instead, please report them at https://github.com/Kumiko-kmk/Copilotix/security.
-
-Please include the requested information listed below (as much as you can provide) to help us better understand the nature and scope of the possible issue:
-
-  * Type of issue (e.g. buffer overflow, SQL injection, cross-site scripting, etc.)
-  * Full paths of source file(s) related to the manifestation of the issue
-  * The location of the affected source code (tag/branch/commit or direct URL)
-  * Any special configuration required to reproduce the issue
-  * Step-by-step instructions to reproduce the issue
-  * Proof-of-concept or exploit code (if possible)
-  * Impact of the issue, including how an attacker might exploit the issue
-
-This information will help us triage your report more quickly.
-
-## Preferred Languages
-
-We prefer all communications to be in English and Chinese.
-
-## Policy
-
-We will fix security issues in the project's own code as quickly as possible. Before the project completes the fix, you must not disclose the vulnerability information to any public platform.
+Include the platform, build, installation source, affected feature, steps to reproduce and impact. Use a public or synthetic sample. Remove credentials, signed URLs, private paths, unpublished documents, notes and chat history. Avoid attaching a library backup or a complete exported ZIP. Revoke any exposed credentials with the provider.

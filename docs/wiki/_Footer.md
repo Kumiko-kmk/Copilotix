@@ -1,3 +1,3 @@
-适用版本 **1.2.0** · [版本化指南源文件](https://github.com/Kumiko-kmk/Copilotix/tree/master/docs/wiki) · [完整更新说明](https://github.com/Kumiko-kmk/Copilotix/blob/master/docs/releases/1.2.0.zh-CN.md) · [反馈问题](https://github.com/Kumiko-kmk/Copilotix/issues)
+[版本化指南](https://github.com/Kumiko-kmk/Copilotix/tree/master/docs/wiki) · [更新说明](https://github.com/Kumiko-kmk/Copilotix/releases) · [提交反馈](https://github.com/Kumiko-kmk/Copilotix/issues/new/choose) · [私密安全报告](https://github.com/Kumiko-kmk/Copilotix/security/advisories/new)
 
-实际运行截图采集于 2026-10-07，使用公开论文 [Attention Is All You Need](https://arxiv.org/abs/1706.03762) 的独立示例文库；流程／目录图为示意图。问答截图仅展示入口及未发送草稿。
+历史截图来自独立示例文库，功能与版式可能随版本变化。流程图和目录图用于说明数据处理方式。

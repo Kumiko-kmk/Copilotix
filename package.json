@@ -6,6 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "docs:check": "node desktop/scripts/check-docs.mjs",
     "desktop:dev": "pnpm --dir desktop dev",
     "desktop:dev:lite": "pnpm --dir desktop dev:lite",
     "desktop:typecheck": "pnpm --dir desktop typecheck",

@@ -1,10 +1,10 @@
 # 本地资料、导出与文库管理
 
-**适用版本：1.2.0。** 文献目录保存 PDF、解析产物、译文及聊天；独立应用数据库保存任务、文献记录等应用状态，凭据由系统管理。
+文献目录保存 PDF、解析产物、译文及聊天；独立应用数据库保存任务、文献记录等应用状态，凭据由系统管理。
 
-![当前文献目录、聊天记录、结果 ZIP 与独立数据库](https://raw.githubusercontent.com/Kumiko-kmk/Copilotix/master/docs/images/local-paper-files-1.1.0.png)
+![当前文献目录、聊天记录、结果 ZIP 与独立数据库](https://raw.githubusercontent.com/Kumiko-kmk/Copilotix/master/docs/images/paper-files.svg)
 
-*根据 1.1.0 代码结构更新的蓝白目录示意图。可选产物取决于服务返回与处理情况，示意图不是应用截图。*
+*完整版目录示意。各项文件会随解析结果和使用情况变化。*
 
 ## 一篇文献的文件
 
@@ -18,7 +18,12 @@
 ├── layout.json                   # 版面与页面坐标
 ├── block_list.json               # 内容块映射
 ├── content_list.json             # 可选
-├── images/                       # 可选图片资源
+├── images/                       # 可选图片与 figures/ 裁图
+├── figures.json                  # 图组裁切记录
+├── insight/brief.v2.json         # 档案卡与证据
+├── model/                        # 可重建的文档投影
+├── edits/                        # 用户编辑
+├── notes/                        # 笔记与定位
 ├── translation.manifest.json     # 译文块与映射
 ├── translation.checkpoint.json   # 翻译进度
 ├── chat/                         # 问答使用后按需创建
@@ -33,15 +38,16 @@
 
 ## 应用数据库与凭据
 
-默认应用数据库位置：
+完整版默认数据库按系统存放。Lite 使用独立的 `Copilotix-Lite` 目录。
 
 ```text
-%APPDATA%\Copilotix-Translation-v2\copilotix-desktop-v2.sqlite3
+macOS    ~/Library/Application Support/Copilotix-Translation-v2/copilotix-desktop-v2.sqlite3
+Windows  %APPDATA%\Copilotix-Translation-v2\copilotix-desktop-v2.sqlite3
 ```
 
 数据库与文献保存位置相互独立。只拷贝一个文献目录不能完整恢复任务列表、设置及应用状态；只备份数据库也不能代替 PDF、图片、译文和聊天文件。
 
-API 凭据保存在 Windows 系统凭据存储中，不随结果 ZIP 或完整文库备份导出。跨电脑恢复后重新配置凭据；同电脑重装时系统中已保留的凭据可能仍在。
+API 凭据保存在 Windows 凭据管理器或 macOS 钥匙串中，不随结果 ZIP 或完整文库备份导出。跨电脑恢复后重新配置凭据；同电脑重装时系统中已保留的凭据可能仍在。
 
 ## 另存 Markdown
 
@@ -51,9 +57,9 @@ API 凭据保存在 Windows 系统凭据存储中，不随结果 ZIP 或完整�
 
 ## 导出结果 ZIP
 
-结果 ZIP 包括文献产物与图片，原文／译文经标准化；排除内部 `.translation/`，不含应用数据库和系统凭据。
+结果 ZIP 包括原始 PDF、文献产物与图片，原文和译文按导出规则处理。导出会排除内部 `.translation/`、部分写入中的临时文件、应用数据库和系统凭据。
 
-**已有 `chat/` 文件也会进入结果 ZIP，包括轮次、草稿与选区。** 分享前查看导出内容。只需要正文时可改为另存 Markdown 和图片；清空应用内聊天不会删除已经导出的副本。
+**已有的聊天、草稿、选区、编辑和笔记也会进入结果 ZIP。** 分享前查看导出内容。只需要正文时可改为另存 Markdown 和图片；清空应用内聊天不会删除已经导出的副本。
 
 ZIP 是处理结果交付，不等同于完整文库备份。
 
